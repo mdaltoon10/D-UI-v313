@@ -3310,5 +3310,6 @@
     "title": "Незбережені зміни",
     "discardMessage": "У вас є незбережені зміни. Залишити сторінку та скасувати їх?",
     "leave": "Залишити"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

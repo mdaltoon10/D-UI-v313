@@ -230,24 +230,52 @@ func (a *InboundController) reconcileInboundRemark(c *gin.Context) {
 }
 
 // getInbounds retrieves the list of inbounds for the logged-in user.
+func parseResellerInboundIDs(raw string) map[int]bool {
+	allowed := make(map[int]bool)
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return allowed
+	}
+	var ids []int
+	if err := json.Unmarshal([]byte(raw), &ids); err == nil {
+		for _, id := range ids {
+			allowed[id] = true
+		}
+		return allowed
+	}
+	for _, part := range strings.Split(raw, ",") {
+		if id, err := strconv.Atoi(strings.TrimSpace(part)); err == nil {
+			allowed[id] = true
+		}
+		}
+	return allowed
+}
+
 func filterResellerAllowedInbounds(c *gin.Context, inbounds []*model.Inbound) []*model.Inbound {
 	if !session.IsResellerLogin(c) {
 		return inbounds
 	}
 	resellerId := session.GetLoginReseller(c)
 	var admin model.ResellerAdmin
-	database.GetDB().Where("id = ?", resellerId).First(&admin)
-	allowed := make(map[int]bool)
-	if admin.Inbounds != "" {
-		var ids []int
-		if err := json.Unmarshal([]byte(admin.Inbounds), &ids); err == nil {
-			for _, id := range ids {
-				allowed[id] = true
-			}
+	if resellerId != "" {
+		database.GetDB().Where("id = ?", resellerId).First(&admin)
+	}
+	allowed := parseResellerInboundIDs(admin.Inbounds)
+	resellerUsername := admin.Username
+	if resellerUsername == "" {
+		resellerUsername = session.GetLoginResellerUsername(c)
+	}
+	ownedEmails := make(map[string]bool)
+	if resellerUsername != "" {
+		var emails []string
+		database.GetDB().Model(&model.ClientRecord{}).
+			Where("LOWER(TRIM(created_by)) = LOWER(TRIM(?))", resellerUsername).
+			Pluck("email", &emails)
+		for _, em := range emails {
+			ownedEmails[strings.ToLower(strings.TrimSpace(em))] = true
 		}
 	}
 	out := make([]*model.Inbound, 0, len(inbounds))
-	resellerUsername := session.GetLoginResellerUsername(c)
 	for _, ib := range inbounds {
 		if !allowed[ib.Id] {
 			continue
@@ -259,7 +287,10 @@ func filterResellerAllowedInbounds(c *gin.Context, inbounds []*model.Inbound) []
 					filtered := make([]any, 0)
 					for _, cl := range clientsVal {
 						if cMap, ok := cl.(map[string]any); ok {
-							if cb, _ := cMap["createdBy"].(string); cb == resellerUsername {
+							em, _ := cMap["email"].(string)
+							cb, _ := cMap["createdBy"].(string)
+							if (em != "" && ownedEmails[strings.ToLower(strings.TrimSpace(em))]) ||
+								(resellerUsername != "" && strings.EqualFold(strings.TrimSpace(cb), strings.TrimSpace(resellerUsername))) {
 								filtered = append(filtered, cMap)
 							}
 						}
@@ -282,16 +313,10 @@ func filterResellerAllowedOptions(c *gin.Context, options []service.InboundOptio
 	}
 	resellerId := session.GetLoginReseller(c)
 	var admin model.ResellerAdmin
-	database.GetDB().Where("id = ?", resellerId).First(&admin)
-	allowed := make(map[int]bool)
-	if admin.Inbounds != "" {
-		var ids []int
-		if err := json.Unmarshal([]byte(admin.Inbounds), &ids); err == nil {
-			for _, id := range ids {
-				allowed[id] = true
-			}
-		}
+	if resellerId != "" {
+		database.GetDB().Where("id = ?", resellerId).First(&admin)
 	}
+	allowed := parseResellerInboundIDs(admin.Inbounds)
 	out := make([]service.InboundOption, 0, len(options))
 	for _, opt := range options {
 		if allowed[opt.Id] {

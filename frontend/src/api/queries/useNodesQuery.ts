@@ -90,13 +90,15 @@ async function fetchNodes(): Promise<NodeRecord[]> {
   return Array.isArray(validated.obj) ? validated.obj : [];
 }
 
-export function useNodesQuery() {
+export function useNodesQuery(options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const query = useQuery({
     queryKey: keys.nodes.list(),
     queryFn: fetchNodes,
+    enabled,
   });
 
-  const nodes = useMemo(() => query.data ?? [], [query.data]);
+  const nodes = useMemo(() => (enabled ? (query.data ?? []) : []), [enabled, query.data]);
 
   const totals = useMemo(() => summarizeNodes(nodes), [nodes]);
 
@@ -104,9 +106,9 @@ export function useNodesQuery() {
     nodes,
     nodesUpdatedAt: query.dataUpdatedAt,
     totals,
-    loading: query.isFetching,
-    fetched: query.data !== undefined || query.isError,
-    fetchError: query.error ? (query.error as Error).message : '',
+    loading: enabled ? query.isFetching : false,
+    fetched: !enabled || query.data !== undefined || query.isError,
+    fetchError: enabled && query.error ? (query.error as Error).message : '',
     refetch: query.refetch,
   };
 }

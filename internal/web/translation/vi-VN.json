@@ -3310,5 +3310,6 @@
     "title": "Thay đổi chưa lưu",
     "discardMessage": "Bạn có thay đổi chưa được lưu. Rời khỏi trang này và hủy bỏ chúng?",
     "leave": "Rời khỏi"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

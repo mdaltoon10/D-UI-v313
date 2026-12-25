@@ -3307,5 +3307,6 @@
     "title": "Neuložené zmeny",
     "discardMessage": "Máte neuložené zmeny. Opustiť túto stránku a zahodiť ich?",
     "leave": "Opustiť"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

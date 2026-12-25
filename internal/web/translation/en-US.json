@@ -3310,5 +3310,6 @@
     "title": "Unsaved changes",
     "discardMessage": "You have unsaved changes. Leave this page and discard them?",
     "leave": "Leave"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

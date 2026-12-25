@@ -3310,5 +3310,6 @@
     "title": "Kaydedilmemiş değişiklikler",
     "discardMessage": "Kaydedilmemiş değişiklikleriniz var. Bu sayfadan ayrılıp değişiklikleri silmek istiyor musunuz?",
     "leave": "Ayrıl"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

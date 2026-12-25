@@ -105,6 +105,14 @@ func IsResellerLogin(c *gin.Context) bool {
 }
 
 func GetLoginResellerUsername(c *gin.Context) string {
+	if id := GetLoginReseller(c); id != "" {
+		if db := database.GetDB(); db != nil {
+			var admin model.ResellerAdmin
+			if err := db.Select("username").Where("id = ?", id).First(&admin).Error; err == nil && admin.Username != "" {
+				return admin.Username
+			}
+		}
+	}
 	if impersonateUser, ok := c.Get("IMPERSONATE_RESELLER_USERNAME"); ok {
 		if str, ok := impersonateUser.(string); ok {
 			return str

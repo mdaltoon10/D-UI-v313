@@ -3310,5 +3310,6 @@
     "title": "未保存の変更",
     "discardMessage": "保存されていない変更があります。このページを離れて破棄しますか？",
     "leave": "離れる"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

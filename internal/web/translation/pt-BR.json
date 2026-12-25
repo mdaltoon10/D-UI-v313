@@ -3310,5 +3310,6 @@
     "title": "Alterações não salvas",
     "discardMessage": "Você tem alterações não salvas. Sair desta página e descartá-las?",
     "leave": "Sair"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

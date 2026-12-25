@@ -382,18 +382,22 @@ export default function ClientsPage() {
     client_stats: applyClientStatsEvent,
   });
 
+  const isReseller = useMemo(
+    () => typeof window !== 'undefined' && Boolean(window.X_UI_IS_RESELLER),
+    [],
+  );
   // Node list for the Nodes filter; the section only renders when the panel
-  // actually manages nodes (#4997).
-  const { nodes } = useNodesQuery();
+  // actually manages nodes (#4997). Resellers cannot access /nodes/list.
+  const { nodes } = useNodesQuery({ enabled: !isReseller });
   // Tunnel configs advertise these Hosts, so an empty list must mean "no hosts"
-  // and not "not loaded yet" — the page gate waits for it.
+  // and not "not loaded yet" — the page gate waits for it. Resellers cannot access /hosts/list.
   const {
     hosts,
     fetched: hostsFetched,
     fetchError: hostsFetchError,
     refetch: refetchHosts,
-  } = useHostsQuery();
-  const hostsError = hosts.length > 0 ? '' : hostsFetchError;
+  } = useHostsQuery({ enabled: !isReseller });
+  const hostsError = isReseller || hosts.length > 0 ? '' : hostsFetchError;
 
   const [togglingEmail, setTogglingEmail] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -1302,6 +1306,7 @@ export default function ClientsPage() {
       {
         title: inboundsLabel,
         key: 'inboundIds',
+        hidden: isReseller,
         width: widthFor('inboundIds'),
         onHeaderCell: headerCellFor('inboundIds', inboundsLabel),
         className: 'client-inbounds-col',
@@ -1425,6 +1430,7 @@ export default function ClientsPage() {
     trafficDiff,
     clientSpeed,
     actionsHidden,
+    isReseller,
     widthFor,
     headerCellFor,
   ]);

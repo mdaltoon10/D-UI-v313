@@ -3310,5 +3310,6 @@
     "title": "尚未儲存變更",
     "discardMessage": "您有尚未儲存的變更。確定要離開此頁面並捨棄嗎？",
     "leave": "離開"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

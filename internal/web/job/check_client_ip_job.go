@@ -65,6 +65,7 @@ func NewCheckClientIpJob() *CheckClientIpJob {
 }
 
 func (j *CheckClientIpJob) Run() {
+	cleanExpiredBlackholes()
 	j.pruneStaleIpRows()
 	observed, apiMode := j.collectFromOnlineAPI()
 	// Kernel-mode AmneziaWG peers and MTProto clients never reach Xray, so its online
@@ -467,7 +468,11 @@ func (j *CheckClientIpJob) processObserved(observed map[string]map[string]int64,
 			}
 		}
 
-		candidates, keptLive := j.updateInboundClientIps(tx, clientIpsRecord, inbound, email, limitByEmail[email], ipsWithTime, enforce, observedAreLive)
+		limitIp := limitByEmail[email]
+		candidates, keptLive := j.updateInboundClientIps(tx, clientIpsRecord, inbound, email, limitIp, ipsWithTime, enforce, observedAreLive)
+		if enforce && limitIp > 0 && keptLive < limitIp && len(candidates) == 0 {
+			unbanClientIps(email)
+		}
 		bans = append(bans, pendingBan{inbound: inbound, email: email, candidates: candidates, keptLive: keptLive})
 	}
 
@@ -721,6 +726,13 @@ func (j *CheckClientIpJob) publishBans(bans []pendingBan) []pendingBan {
 		if err := writeBanLines(logIpFile, b.email, actionable); err != nil {
 			logger.Errorf("failed to write IP limit bans for %s: %s", b.email, err)
 			continue
+		}
+		policy := (&service.SettingService{}).GetIpLimitPolicy()
+		isKickOnly := policy == "kick_only" || policy == "kick_oldest_kick_only" || policy == "block_newest_kick_only"
+		if !isKickOnly {
+			for _, entry := range actionable {
+				banIpDirectly(entry.IP, b.email)
+			}
 		}
 		j.recordBannedSeen(b.email, b.candidates, actionable)
 		logger.Infof("[LIMIT_IP] Client %s: Kept %d live IPs, queued %d old IPs for fail2ban", b.email, b.keptLive, len(actionable))

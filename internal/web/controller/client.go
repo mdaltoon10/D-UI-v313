@@ -138,18 +138,16 @@ func (a *ClientController) filterResellerInbounds(c *gin.Context, inboundIds []i
 	resellerId := session.GetLoginReseller(c)
 	resellerUser := session.GetLoginResellerUsername(c)
 	var admin model.ResellerAdmin
-	if err := database.GetDB().Where("id = ? OR username = ?", resellerId, resellerUser).First(&admin).Error; err != nil {
+	q := database.GetDB()
+	if strings.TrimSpace(resellerId) != "" {
+		q = q.Where("id = ?", strings.TrimSpace(resellerId))
+	} else {
+		q = q.Where("LOWER(username) = LOWER(?)", resellerUser)
+	}
+	if err := q.First(&admin).Error; err != nil {
 		return nil, err
 	}
-	allowed := make(map[int]bool)
-	if admin.Inbounds != "" {
-		var ids []int
-		if err := json.Unmarshal([]byte(admin.Inbounds), &ids); err == nil {
-			for _, id := range ids {
-				allowed[id] = true
-			}
-		}
-	}
+	allowed := parseResellerInboundIDs(admin.Inbounds)
 	if len(inboundIds) == 0 {
 		out := make([]int, 0, len(allowed))
 		for id := range allowed {
@@ -173,7 +171,7 @@ func (a *ClientController) checkResellerAccess(c *gin.Context, emails ...string)
 	resellerUsername := session.GetLoginResellerUsername(c)
 	for _, email := range emails {
 		rec, err := a.clientService.GetRecordByEmail(nil, email)
-		if err != nil || rec == nil || rec.CreatedBy != resellerUsername {
+		if err != nil || rec == nil || resellerUsername == "" || !strings.EqualFold(strings.TrimSpace(rec.CreatedBy), strings.TrimSpace(resellerUsername)) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "Cannot modify client of another admin"})
 			return false
 		}
@@ -191,7 +189,7 @@ func (a *ClientController) list(c *gin.Context) {
 		resellerUsername := session.GetLoginResellerUsername(c)
 		filtered := make([]service.ClientWithAttachments, 0)
 		for _, r := range rows {
-			if resellerUsername != "" && r.CreatedBy == resellerUsername {
+			if resellerUsername != "" && strings.EqualFold(strings.TrimSpace(r.CreatedBy), strings.TrimSpace(resellerUsername)) {
 				filtered = append(filtered, r)
 			}
 		}
@@ -404,7 +402,23 @@ func (a *ClientController) create(c *gin.Context) {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
 	if session.IsResellerLogin(c) {
-		payload.Client.CreatedBy = session.GetLoginResellerUsername(c)
+		resellerUsername := session.GetLoginResellerUsername(c)
+		resellerId := session.GetLoginReseller(c)
+		var reseller model.ResellerAdmin
+		if err := database.GetDB().Where("id = ?", resellerId).First(&reseller).Error; err == nil {
+			if reseller.Username != "" {
+				resellerUsername = reseller.Username
+			}
+			if reseller.ClientLimit > 0 {
+				var count int64
+				database.GetDB().Model(&model.ClientRecord{}).Where("LOWER(TRIM(created_by)) = LOWER(TRIM(?))", resellerUsername).Count(&count)
+				if int(count) >= reseller.ClientLimit {
+					jsonMsg(c, I18nWeb(c, "clientLimitReached"), fmt.Errorf("client limit reached"))
+					return
+				}
+			}
+		}
+		payload.Client.CreatedBy = resellerUsername
 		filteredIds, fErr := a.filterResellerInbounds(c, payload.InboundIds)
 		if fErr != nil || len(filteredIds) == 0 {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
@@ -449,6 +463,14 @@ func (a *ClientController) update(c *gin.Context) {
 		return
 	}
 	inboundFilter := parseInboundIdsQuery(c.Query("inboundIds"))
+	if session.IsResellerLogin(c) && len(inboundFilter) > 0 {
+		var fErr error
+		inboundFilter, fErr = a.filterResellerInbounds(c, inboundFilter)
+		if fErr != nil || len(inboundFilter) == 0 {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
+			return
+		}
+	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	clientSvc.FromNodeSync = isMasterPush(c)
 	clientSvc.MasterGuid = masterPushGuid(c)
@@ -710,6 +732,17 @@ func (a *ClientController) attach(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
+	if session.IsResellerLogin(c) {
+		filteredIds, fErr := a.filterResellerInbounds(c, body.InboundIds)
+		if fErr != nil || len(filteredIds) == 0 {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
+			return
+		}
+		body.InboundIds = filteredIds
+	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	clientSvc.FromNodeSync = isMasterPush(c)
 	clientSvc.MasterGuid = masterPushGuid(c)
@@ -735,6 +768,9 @@ func (a *ClientController) attach(c *gin.Context) {
 func (a *ClientController) setExternalLinks(c *gin.Context) {
 	email := c.Param("email")
 	var body externalLinksBody
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	if err := c.ShouldBindJSON(&body); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -748,6 +784,28 @@ func (a *ClientController) setExternalLinks(c *gin.Context) {
 }
 
 func (a *ClientController) resetAllTraffics(c *gin.Context) {
+	if session.IsResellerLogin(c) {
+		resellerUsername := session.GetLoginResellerUsername(c)
+		var emails []string
+		database.GetDB().Model(&model.ClientRecord{}).
+			Where("LOWER(TRIM(created_by)) = LOWER(TRIM(?))", resellerUsername).
+			Pluck("email", &emails)
+		if len(emails) == 0 {
+			jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.resetAllClientTrafficSuccess"), nil)
+			return
+		}
+		_, needRestart, err := a.clientService.BulkResetTrafficWithRestart(&a.inboundService, emails)
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+			return
+		}
+		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.resetAllClientTrafficSuccess"), nil)
+		if needRestart {
+			a.xrayService.SetToNeedRestart()
+		}
+		notifyClientsChanged()
+		return
+	}
 	needRestart, err := a.clientService.ResetAllTraffics()
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -776,6 +834,14 @@ func (a *ClientController) bulkAdjust(c *gin.Context) {
 	var req bulkAdjustRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if session.IsResellerLogin(c) && (req.Group != "" || req.ScopeToken != "") {
+		if !a.ensureMaster(c) {
+			return
+		}
+	}
+	if !a.checkResellerAccess(c, req.Emails...) {
 		return
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
@@ -849,12 +915,26 @@ func (a *ClientController) bulkAttach(c *gin.Context) {
 		return
 	}
 	if req.Selection != nil {
+		if !a.ensureMaster(c) {
+			return
+		}
 		if len(req.Emails) > 0 {
 			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), fmt.Errorf("use either emails or an attachment selection"))
 			return
 		}
 		a.beginBulkAttach(c, req.InboundIds, *req.Selection)
 		return
+	}
+	if !a.checkResellerAccess(c, req.Emails...) {
+		return
+	}
+	if session.IsResellerLogin(c) {
+		filteredIds, fErr := a.filterResellerInbounds(c, req.InboundIds)
+		if fErr != nil || len(filteredIds) == 0 {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
+			return
+		}
+		req.InboundIds = filteredIds
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	if !isMasterPush(c) {
@@ -889,8 +969,22 @@ func (a *ClientController) bulkDetach(c *gin.Context) {
 		return
 	}
 	if req.Selection != nil {
+		if !a.ensureMaster(c) {
+			return
+		}
 		a.beginBulkDetach(c, req)
 		return
+	}
+	if !a.checkResellerAccess(c, req.Emails...) {
+		return
+	}
+	if session.IsResellerLogin(c) {
+		filteredIds, fErr := a.filterResellerInbounds(c, req.InboundIds)
+		if fErr != nil || len(filteredIds) == 0 {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
+			return
+		}
+		req.InboundIds = filteredIds
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	result, needRestart, err := clientSvc.BulkDetach(&a.inboundService, req.Emails, req.InboundIds)
@@ -912,6 +1006,14 @@ func (a *ClientController) bulkDelete(c *gin.Context) {
 	var req bulkDeleteRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if session.IsResellerLogin(c) && (req.Group != "" || req.ScopeToken != "") {
+		if !a.ensureMaster(c) {
+			return
+		}
+	}
+	if !a.checkResellerAccess(c, req.Emails...) {
 		return
 	}
 	clientSvc := a.clientService.TrackNodeApplies()
@@ -965,6 +1067,9 @@ func (a *ClientController) bulkSetEnable(c *gin.Context, enable bool) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if !a.checkResellerAccess(c, req.Emails...) {
+		return
+	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	if !isMasterPush(c) {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
@@ -990,11 +1095,47 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if session.IsResellerLogin(c) {
+		resellerUsername := session.GetLoginResellerUsername(c)
+		resellerId := session.GetLoginReseller(c)
+		var reseller model.ResellerAdmin
+		var clientLimit int
+		if err := database.GetDB().Where("id = ?", resellerId).First(&reseller).Error; err == nil {
+			if reseller.Username != "" {
+				resellerUsername = reseller.Username
+			}
+			clientLimit = reseller.ClientLimit
+		}
+		if clientLimit > 0 {
+			var count int64
+			database.GetDB().Model(&model.ClientRecord{}).Where("LOWER(TRIM(created_by)) = LOWER(TRIM(?))", resellerUsername).Count(&count)
+			if int(count)+len(payloads) > clientLimit {
+				jsonMsg(c, I18nWeb(c, "clientLimitReached"), fmt.Errorf("client limit reached"))
+				return
+			}
+		}
+		for i := range payloads {
+			payloads[i].Client.CreatedBy = resellerUsername
+			filteredIds, fErr := a.filterResellerInbounds(c, payloads[i].InboundIds)
+			if fErr != nil || len(filteredIds) == 0 {
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
+				return
+			}
+			payloads[i].InboundIds = filteredIds
+		}
+	}
 	clientSvc := a.clientService.TrackNodeApplies()
 	if !isMasterPush(c) {
 		clientSvc.WriteOrigin = service.ClientWriteOriginLocalOperator
 	}
 	result, needRestart, err := clientSvc.BulkCreate(&a.inboundService, payloads)
+	for _, pl := range payloads {
+		if pl.Client.CreatedBy != "" && pl.Client.Email != "" {
+			_ = database.GetDB().Model(&model.ClientRecord{}).
+				Where("LOWER(email) = LOWER(?)", pl.Client.Email).
+				Update("created_by", pl.Client.CreatedBy).Error
+		}
+	}
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
@@ -1010,6 +1151,29 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 }
 
 func (a *ClientController) delDepleted(c *gin.Context) {
+	if session.IsResellerLogin(c) {
+		resellerUsername := session.GetLoginResellerUsername(c)
+		var emails []string
+		database.GetDB().Table("clients").
+			Joins("JOIN client_traffics ON LOWER(client_traffics.email) = LOWER(clients.email)").
+			Where("LOWER(TRIM(clients.created_by)) = LOWER(TRIM(?)) AND client_traffics.enable = ?", resellerUsername, false).
+			Pluck("clients.email", &emails)
+		if len(emails) == 0 {
+			jsonObj(c, gin.H{"deleted": 0}, nil)
+			return
+		}
+		result, needRestart, err := a.clientService.BulkDelete(&a.inboundService, emails, false)
+		if err != nil {
+			jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+			return
+		}
+		jsonObj(c, gin.H{"deleted": result.Deleted}, nil)
+		if needRestart {
+			a.xrayService.SetToNeedRestart()
+		}
+		notifyClientsChanged()
+		return
+	}
 	deleted, needRestart, err := a.clientService.DelDepleted(&a.inboundService)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -1030,6 +1194,16 @@ func (a *ClientController) export(c *gin.Context) {
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
+	}
+	if session.IsResellerLogin(c) {
+		resellerUsername := session.GetLoginResellerUsername(c)
+		filtered := make([]service.ClientCreatePayload, 0)
+		for _, item := range items {
+			if resellerUsername != "" && strings.EqualFold(strings.TrimSpace(item.Client.CreatedBy), strings.TrimSpace(resellerUsername)) {
+				filtered = append(filtered, item)
+			}
+		}
+		items = filtered
 	}
 	jsonObj(c, items, nil)
 }
@@ -1052,7 +1226,26 @@ func (a *ClientController) importClients(c *gin.Context) {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
 		return
 	}
+	if session.IsResellerLogin(c) {
+		resellerUsername := session.GetLoginResellerUsername(c)
+		for i := range items {
+			items[i].Client.CreatedBy = resellerUsername
+			filteredIds, fErr := a.filterResellerInbounds(c, items[i].InboundIds)
+			if fErr != nil || len(filteredIds) == 0 {
+				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
+				return
+			}
+			items[i].InboundIds = filteredIds
+		}
+	}
 	result, needRestart, err := a.clientService.ImportClients(&a.inboundService, items)
+	for _, item := range items {
+		if item.Client.CreatedBy != "" && item.Client.Email != "" {
+			_ = database.GetDB().Model(&model.ClientRecord{}).
+				Where("LOWER(email) = LOWER(?)", item.Client.Email).
+				Update("created_by", item.Client.CreatedBy).Error
+		}
+	}
 	// Flagged before the error check: a failed traffic restore still leaves the
 	// clients created before it committed, and those need the restart and refresh.
 	if needRestart {
@@ -1069,6 +1262,9 @@ func (a *ClientController) importClients(c *gin.Context) {
 }
 
 func (a *ClientController) delOrphans(c *gin.Context) {
+	if !a.ensureMaster(c) {
+		return
+	}
 	deleted, err := a.clientService.DeleteOrphansContext(c.Request.Context())
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -1081,6 +1277,9 @@ func (a *ClientController) delOrphans(c *gin.Context) {
 }
 
 func (a *ClientController) unattachedAudit(c *gin.Context) {
+	if !a.ensureMaster(c) {
+		return
+	}
 	var params service.UnattachedClientAuditParams
 	if err := c.ShouldBindQuery(&params); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -1100,6 +1299,9 @@ func (a *ClientController) unattachedAudit(c *gin.Context) {
 
 func (a *ClientController) resetTrafficByEmail(c *gin.Context) {
 	email := c.Param("email")
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	needRestart, err := a.clientService.ResetTrafficByEmail(&a.inboundService, email)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -1119,6 +1321,9 @@ type trafficUpdateRequest struct {
 
 func (a *ClientController) updateTrafficByEmail(c *gin.Context) {
 	email := c.Param("email")
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	var req trafficUpdateRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -1134,6 +1339,9 @@ func (a *ClientController) updateTrafficByEmail(c *gin.Context) {
 
 func (a *ClientController) getIps(c *gin.Context) {
 	email := c.Param("email")
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	infos, err := a.inboundService.GetClientIpsWithNodes(email)
 	jsonObj(c, infos, err)
 }
@@ -1151,6 +1359,9 @@ func (a *ClientController) clientIpsByGuid(c *gin.Context) {
 
 func (a *ClientController) clearIps(c *gin.Context) {
 	email := c.Param("email")
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	if err := a.inboundService.ClearClientIps(email); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.updateSuccess"), err)
 		return
@@ -1159,11 +1370,17 @@ func (a *ClientController) clearIps(c *gin.Context) {
 }
 
 func (a *ClientController) getHwids(c *gin.Context) {
+	if !a.checkResellerAccess(c, c.Param("email")) {
+		return
+	}
 	infos, err := a.clientService.ListClientHwids(c.Param("email"))
 	jsonObj(c, infos, err)
 }
 
 func (a *ClientController) clearHwids(c *gin.Context) {
+	if !a.checkResellerAccess(c, c.Param("email")) {
+		return
+	}
 	if err := a.clientService.ClearClientHwids(c.Param("email")); err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.updateSuccess"), err)
 		return
@@ -1172,6 +1389,9 @@ func (a *ClientController) clearHwids(c *gin.Context) {
 }
 
 func (a *ClientController) deleteHwid(c *gin.Context) {
+	if !a.checkResellerAccess(c, c.Param("email")) {
+		return
+	}
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
@@ -1185,6 +1405,9 @@ func (a *ClientController) deleteHwid(c *gin.Context) {
 }
 
 func (a *ClientController) setHwidBlocked(c *gin.Context) {
+	if !a.checkResellerAccess(c, c.Param("email")) {
+		return
+	}
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), errors.New("invalid device id"))
@@ -1247,6 +1470,9 @@ func (a *ClientController) lastOnline(c *gin.Context) {
 
 func (a *ClientController) getTrafficByEmail(c *gin.Context) {
 	email := c.Param("email")
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	traffic, err := a.inboundService.GetClientTrafficByEmail(email)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.trafficGetError"), err)
@@ -1257,6 +1483,9 @@ func (a *ClientController) getTrafficByEmail(c *gin.Context) {
 
 func (a *ClientController) getUsageHistory(c *gin.Context) {
 	email := c.Param("email")
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	history, err := a.clientService.GetUsageHistory(email)
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.trafficGetError"), err)
@@ -1275,6 +1504,9 @@ func (a *ClientController) getSubLinks(c *gin.Context) {
 }
 
 func (a *ClientController) getClientLinks(c *gin.Context) {
+	if !a.checkResellerAccess(c, c.Param("email")) {
+		return
+	}
 	links, err := a.inboundService.GetAllClientLinks(resolveHost(c), c.Param("email"))
 	if err != nil {
 		jsonMsg(c, I18nWeb(c, "pages.inbounds.toasts.obtain"), err)
@@ -1305,6 +1537,9 @@ func (a *ClientController) generateHappLink(c *gin.Context) {
 
 func (a *ClientController) detach(c *gin.Context) {
 	email := c.Param("email")
+	if !a.checkResellerAccess(c, email) {
+		return
+	}
 	var body attachDetachBody
 	if isProtobufRequest(c) {
 		var pbReq nodepb.ClientDetachRequest
@@ -1360,6 +1595,9 @@ func (a *ClientController) bulkResetTraffic(c *gin.Context) {
 		req.Emails = pbReq.Emails
 	} else if err := c.ShouldBindJSON(&req); err != nil {
 		jsonMsg(c, I18nWeb(c, "somethingWentWrong"), err)
+		return
+	}
+	if !a.checkResellerAccess(c, req.Emails...) {
 		return
 	}
 	affected, needRestart, err := a.clientService.BulkResetTrafficWithRestart(&a.inboundService, req.Emails)

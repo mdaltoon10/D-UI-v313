@@ -3310,5 +3310,6 @@
     "title": "Cambios sin guardar",
     "discardMessage": "Tienes cambios sin guardar. ¿Salir de esta página y descartarlos?",
     "leave": "Salir"
-  }
+  },
+  "clientLimitReached": "You have reached your allowed client limit. You cannot create new clients."
 }

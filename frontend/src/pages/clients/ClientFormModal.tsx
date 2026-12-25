@@ -591,13 +591,7 @@ export default function ClientFormModal({
         ? Boolean(window.X_UI_IS_RESELLER)
         : Boolean(localStorage.getItem('daltoon_current_admin'));
     if (isReseller) {
-      try {
-        const raw = localStorage.getItem('daltoon_current_admin');
-        const parsed = raw ? (JSON.parse(raw) as { inbounds?: number[] }) : null;
-        if (parsed?.inbounds && parsed.inbounds.length > 0) return parsed.inbounds;
-      } catch {
-        // ignore parse error
-      }
+      // /panel/api/inbounds/options is already filtered server-side by the reseller's assigned inbounds.
       return (inbounds || []).map((ib) => ib.id);
     }
     if (adminInbounds && adminInbounds.length > 0) return adminInbounds;
