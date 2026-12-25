@@ -6,8 +6,8 @@ blue='\033[0;34m'
 yellow='\033[0;33m'
 plain='\033[0m'
 
-xui_folder="${XUI_MAIN_FOLDER:=/usr/local/d-ui}"
-xui_service="${XUI_SERVICE:=/etc/systemd/system}"
+xui_folder="${DUI_MAIN_FOLDER:-${XUI_MAIN_FOLDER:=/usr/local/d-ui}}"
+xui_service="${DUI_SERVICE:-${XUI_SERVICE:=/etc/systemd/system}}"
 
 # Don't edit this config
 b_source="${BASH_SOURCE[0]}"
@@ -37,9 +37,9 @@ _fail() {
 # the update regardless of what happens to that folder. The EXIT trap below
 # covers every exit path in this file, including the bare `exit 1`/`exit 2`
 # calls that don't go through _fail.
-xui_update_run_id="${XUI_UPDATE_RUN_ID:-0}"
+xui_update_run_id="${DUI_UPDATE_RUN_ID:-${XUI_UPDATE_RUN_ID:-0}}"
 [[ "${xui_update_run_id}" =~ ^[0-9]+$ ]] || xui_update_run_id="0"
-xui_update_status_file="${XUI_UPDATE_STATUS_FILE:-/etc/d-ui/update-status.json}"
+xui_update_status_file="${DUI_UPDATE_STATUS_FILE:-${XUI_UPDATE_STATUS_FILE:-/etc/d-ui/update-status.json}}"
 stage_dir=""
 xui_rc_temp=""
 xui_script_temp=""
@@ -161,10 +161,11 @@ is_nonempty_regular_file() {
 
 prepare_update_environment() {
     load_xui_env
-    xui_folder="$(normalize_xui_folder "${XUI_MAIN_FOLDER-$xui_folder}")" || _fail "ERROR: Invalid XUI_MAIN_FOLDER."
+    xui_folder="$(normalize_xui_folder "${DUI_MAIN_FOLDER:-${XUI_MAIN_FOLDER-$xui_folder}}")" || _fail "ERROR: Invalid DUI_MAIN_FOLDER/XUI_MAIN_FOLDER."
     # GitHub downloads use the panel egress bridge; IP lookups use plain curl.
     curl_cmd=("${curl_bin}")
-    [[ -z "${XUI_UPDATE_PROXY:-}" ]] || curl_cmd+=(--proxy "${XUI_UPDATE_PROXY}")
+    local update_proxy="${DUI_UPDATE_PROXY:-${XUI_UPDATE_PROXY:-}}"
+    [[ -z "${update_proxy}" ]] || curl_cmd+=(--proxy "${update_proxy}")
 }
 
 install_base() {
@@ -398,12 +399,12 @@ _xui_service_write_paths_dropin() {
     # XUI_* wins over the script's own default: the unit hands that same env
     # file to the panel through EnvironmentFile=, so these are the folders it
     # will actually use.
-    main_folder="${XUI_MAIN_FOLDER:-${xui_folder}}"
-    db_folder="${XUI_DB_FOLDER:-/etc/d-ui}"
-    log_folder="${XUI_LOG_FOLDER:-/var/log/d-ui}"
-    # An empty XUI_BIN_FOLDER resolves to "bin" relative to the panel's working
+    main_folder="${DUI_MAIN_FOLDER:-${XUI_MAIN_FOLDER:-${xui_folder}}}"
+    db_folder="${DUI_DB_FOLDER:-${XUI_DB_FOLDER:-/etc/d-ui}}"
+    log_folder="${DUI_LOG_FOLDER:-${XUI_LOG_FOLDER:-/var/log/d-ui}}"
+    # An empty DUI_BIN_FOLDER/XUI_BIN_FOLDER resolves to "bin" relative to the panel's working
     # directory, which the unit sets to the main folder.
-    bin_folder="${XUI_BIN_FOLDER:-bin}"
+    bin_folder="${DUI_BIN_FOLDER:-${XUI_BIN_FOLDER:-bin}}"
     if [[ "$bin_folder" != /* ]]; then
         bin_folder="${main_folder%/}/${bin_folder#./}"
     fi
@@ -555,12 +556,12 @@ verify_release_checksum() {
         echo -e "${yellow}No checksum published for legacy release ${tag} (pre-v3.8.0), skipping verification${plain}"
         return 0
     fi
-    if [[ "${XUI_ALLOW_UNVERIFIED_UPDATE:-}" == "true" ]]; then
-        echo -e "${yellow}Could not verify checksum for $(basename "${file}") (HTTP ${code}, curl exit ${curl_rc}); proceeding because XUI_ALLOW_UNVERIFIED_UPDATE=true${plain}"
+    if [[ "${DUI_ALLOW_UNVERIFIED_UPDATE:-${XUI_ALLOW_UNVERIFIED_UPDATE:-}}" == "true" ]]; then
+        echo -e "${yellow}Could not verify checksum for $(basename "${file}") (HTTP ${code}, curl exit ${curl_rc}); proceeding because allow-unverified override is enabled${plain}"
         return 0
     fi
     rm -f "${file}"
-    echo -e "${red}Failed to verify checksum for $(basename "${file}") (HTTP ${code}, curl exit ${curl_rc}). Set XUI_ALLOW_UNVERIFIED_UPDATE=true to override.${plain}"
+    echo -e "${red}Failed to verify checksum for $(basename "${file}") (HTTP ${code}, curl exit ${curl_rc}). Set DUI_ALLOW_UNVERIFIED_UPDATE=true to override.${plain}"
     return 1
 }
 
@@ -578,16 +579,33 @@ update_x-ui() {
 
     echo -e "${green}Downloading new d-ui version...${plain}"
 
-    # XUI_UPDATE_TAG lets the panel target a specific release tag (e.g. the
-    # rolling dev-latest pre-release). Empty keeps the default latest-stable flow.
+    # Accept an explicit positional argument ($1), DUI_UPDATE_TAG, or XUI_UPDATE_TAG
+    # (e.g. dev / dev-latest or a specific release tag). Empty uses latest-stable,
+    # or keeps the rolling dev-latest channel when no stable release exists for a dev build.
     local requested_tag="latest"
-    if [[ -n "${XUI_UPDATE_TAG:-}" ]]; then
-        tag_version="${XUI_UPDATE_TAG}"
-        requested_tag="${XUI_UPDATE_TAG}"
+    local explicit_tag="${1:-${DUI_UPDATE_TAG:-${XUI_UPDATE_TAG:-}}}"
+    if [[ "${explicit_tag}" == "dev" || "${explicit_tag}" == "dev-latest" ]]; then
+        explicit_tag="dev-latest"
+    fi
+    if [[ -n "${explicit_tag}" && "${explicit_tag}" != "latest" ]]; then
+        tag_version="${explicit_tag}"
+        requested_tag="${explicit_tag}"
         echo -e "${green}Using update tag: ${tag_version}${plain}"
     else
-        tag_version=$("${curl_cmd[@]}" -Ls "https://api.github.com/repos/mdaltoon10/D-UI-v313/releases/latest" 2> /dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+        local latest_url
+        latest_url=$("${curl_cmd[@]}" -sSLI -o /dev/null -w '%{url_effective}' --retry 3 --connect-timeout 15 --max-time 30 "https://github.com/mdaltoon10/D-UI-v313/releases/latest" 2> /dev/null)
+        tag_version=${latest_url##*/tag/}
+        if [[ "$tag_version" == "$latest_url" || "$tag_version" == "latest" ]]; then
+            tag_version=""
+        fi
         if [[ -z "$tag_version" ]]; then
+            tag_version=$("${curl_cmd[@]}" -Ls "https://api.github.com/repos/mdaltoon10/D-UI-v313/releases/latest" 2> /dev/null | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
+        fi
+        if [[ -z "$tag_version" && "${current_xui_version:-}" == dev* ]]; then
+            tag_version="dev-latest"
+            requested_tag="dev-latest"
+            echo -e "${yellow}No stable release found; using rolling dev channel: ${tag_version}${plain}"
+        elif [[ -z "$tag_version" ]]; then
             _fail "ERROR: Failed to fetch d-ui version, it may be due to GitHub API restrictions, please try it later"
         fi
     fi
