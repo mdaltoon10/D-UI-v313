@@ -48,6 +48,7 @@ import { useTranslation } from 'react-i18next';
 import { HttpUtil, SizeFormatter, IntlUtil } from '@/utils';
 import { useTheme } from '@/hooks/useTheme';
 import { useDatepicker } from '@/hooks/useDatepicker';
+import type { InboundOption } from '@/hooks/useClients';
 import { getAdminTranslations } from '@/utils/adminI18n';
 import AppSidebar from '@/layouts/AppSidebar';
 import '@/pages/clients/ClientsPage.css'; // Inherit all glorious dark theme styling!
@@ -73,12 +74,6 @@ interface ResellerAdmin {
   clientLimit?: number;
 }
 
-interface InboundOption {
-  id: number;
-  remark: string;
-  protocol: string;
-  port: number;
-}
 
 export default function AdminAccessPage() {
   const { i18n, t } = useTranslation();

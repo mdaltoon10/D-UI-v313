@@ -108,6 +108,7 @@ interface ClientFormModalProps {
   /** Add mode only: an existing client whose limits and attachments seed the new one. */
   cloneOf?: ClientRecord | null;
   inbounds: InboundOption[];
+  adminInbounds?: number[];
   attachedExternalLinks?: ExternalLink[];
   attachedIds?: number[];
   tunnelAllowedIPs?: Record<number, string>;
@@ -280,6 +281,7 @@ export default function ClientFormModal({
   client,
   cloneOf,
   inbounds,
+  adminInbounds = [],
   attachedExternalLinks = [],
   attachedIds = [],
   tunnelAllowedIPs = {},
@@ -583,17 +585,40 @@ export default function ClientFormModal({
     }
   }, [showMtproto, secret, mtprotoDomain, methods]);
 
+  const effectiveInboundIds = useMemo(() => {
+    const isReseller =
+      typeof window !== 'undefined' && typeof window.X_UI_BASE_PATH !== 'undefined'
+        ? Boolean(window.X_UI_IS_RESELLER)
+        : Boolean(localStorage.getItem('daltoon_current_admin'));
+    if (isReseller) {
+      try {
+        const raw = localStorage.getItem('daltoon_current_admin');
+        const parsed = raw ? (JSON.parse(raw) as { inbounds?: number[] }) : null;
+        if (parsed?.inbounds && parsed.inbounds.length > 0) return parsed.inbounds;
+      } catch {
+        // ignore parse error
+      }
+      return (inbounds || []).map((ib) => ib.id);
+    }
+    if (adminInbounds && adminInbounds.length > 0) return adminInbounds;
+    return null;
+  }, [adminInbounds, inbounds]);
+
   const inboundOptions = useMemo(
     () =>
       (inbounds || [])
         .filter((ib) => MULTI_CLIENT_PROTOCOLS.has(ib.protocol || ''))
+        .filter((ib) => !effectiveInboundIds || effectiveInboundIds.includes(ib.id) || (inboundIds || []).includes(ib.id))
         .filter((ib) => ib.enable || (inboundIds || []).includes(ib.id))
-        .map((ib) => ({
-          label: formatInboundLabel(ib.tag, ib.remark),
-          value: ib.id,
-          title: formatInboundLabel(ib.tag, ib.remark),
-        })),
-    [inbounds, inboundIds],
+        .map((ib) => {
+          const label = formatInboundLabel(ib.tag, ib.remark, ib.trafficMultiplier);
+          return {
+            label,
+            value: ib.id,
+            title: label,
+          };
+        }),
+    [inbounds, inboundIds, effectiveInboundIds],
   );
 
   // Host options cover selected inbounds only; bound disabled hosts stay
