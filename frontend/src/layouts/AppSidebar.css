@@ -220,18 +220,43 @@ body.dark .drawer-close {
 
 .pasarguard-drawer .ant-menu-item,
 .pasarguard-drawer .ant-menu-submenu-title,
-.sider-nav .ant-menu-item,
-.sider-nav .ant-menu-submenu-title,
-.sider-utility .ant-menu-item {
+.sider-nav:not(.ant-menu-inline-collapsed) .ant-menu-item,
+.sider-nav:not(.ant-menu-inline-collapsed) .ant-menu-submenu-title,
+.sider-utility:not(.ant-menu-inline-collapsed) .ant-menu-item {
+  width: auto !important;
+  display: flex !important;
+  align-items: center !important;
   height: 44px !important;
   line-height: 44px !important;
   margin: 4px 8px !important;
-  padding: 0 12px !important;
+  padding-block: 0 !important;
+  padding-inline: 12px !important;
   border-radius: 12px !important;
   font-weight: 600 !important;
   font-size: 13.5px !important;
   transition: all 0.15s ease !important;
   border: 1px solid transparent !important;
+  overflow: hidden !important;
+}
+
+.pasarguard-drawer .ant-menu-submenu-title,
+.sider-nav:not(.ant-menu-inline-collapsed) .ant-menu-submenu-title {
+  padding-inline-end: 36px !important;
+}
+
+.pasarguard-drawer .ant-menu-submenu-arrow,
+.sider-nav:not(.ant-menu-inline-collapsed) .ant-menu-submenu-arrow {
+  inset-inline-end: 14px !important;
+}
+
+.pasarguard-drawer .ant-menu-title-content,
+.sider-nav:not(.ant-menu-inline-collapsed) .ant-menu-title-content,
+.sider-utility:not(.ant-menu-inline-collapsed) .ant-menu-title-content {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  overflow: hidden !important;
 }
 
 .pasarguard-drawer.light .ant-menu-item,
@@ -321,14 +346,22 @@ body.dark .ant-menu-sub {
 }
 
 .menu-label-row {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
+  min-width: 0;
   gap: 8px;
 }
 
+.menu-label-row > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .menu-pill {
+  flex-shrink: 0;
   font-size: 11px;
   font-weight: 700;
   padding: 1px 7px;

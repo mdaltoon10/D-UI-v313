@@ -23,6 +23,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          npm run typecheck
           npm run build
           test -f ../internal/web/dist/index.html
 

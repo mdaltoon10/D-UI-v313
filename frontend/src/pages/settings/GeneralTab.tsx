@@ -850,7 +850,7 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
         },
         {
           key: 'hidden-infra',
-          label: catTabLabel(EyeInvisibleOutlined, 'Hidden Infrastructure'),
+          label: catTabLabel(<EyeInvisibleOutlined aria-hidden />, 'Hidden Infrastructure', isMobile),
           children: (
             <>
               <SettingListItem

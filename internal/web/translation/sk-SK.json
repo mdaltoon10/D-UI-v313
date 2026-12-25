@@ -140,6 +140,7 @@
   },
   "pages": {
     "login": {
+      "hello": "Ahoj",
       "title": "Vitajte",
       "loginAgain": "Platnosť prihlásenia vypršala. Prihláste sa znova.",
       "toasts": {
