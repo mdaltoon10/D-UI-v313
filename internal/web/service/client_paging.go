@@ -184,10 +184,9 @@ type clientQueryJoin struct {
 	args []any
 }
 
-func newClientQuery(db *gorm.DB, createdBy string, nowMs, expireDiffMs, trafficDiffBytes int64) clientQuery {
+func newClientQuery(db *gorm.DB, nowMs, expireDiffMs, trafficDiffBytes int64) clientQuery {
 	q := clientQuery{
 		db:               db,
-		createdBy:        createdBy,
 		nowMs:            nowMs,
 		expireDiffMs:     expireDiffMs,
 		trafficDiffBytes: trafficDiffBytes,
@@ -412,7 +411,8 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 	}
 
 	onlines := inboundSvc.GetOnlineClients()
-	q := newClientQuery(db, params.CreatedBy, time.Now().UnixMilli(), expireDiffMs, trafficDiffBytes)
+	q := newClientQuery(db, time.Now().UnixMilli(), expireDiffMs, trafficDiffBytes)
+	q.createdBy = params.CreatedBy
 
 	var total int64
 	if err := scopeCreatedBy(db.Model(&model.ClientRecord{}), "created_by", params.CreatedBy).Count(&total).Error; err != nil {
