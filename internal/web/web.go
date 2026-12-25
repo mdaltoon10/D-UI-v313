@@ -245,7 +245,9 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	// Skip gzip on internal reseller re-routes to avoid double-compressing responses.
 	gzipHandler := gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{assetsBasePath, basePath + "panel/assets/"}))
 	engine.Use(func(c *gin.Context) {
-		if c.GetHeader("X-Reseller-Redirected") == "true" {
+		// Skip per-request gzip for internal reseller re-routes and any /assets/ URL
+		// so gin-contrib/gzip never wraps GzipStatic and strips Content-Encoding/Vary.
+		if c.GetHeader("X-Reseller-Redirected") == "true" || strings.Contains(c.Request.URL.Path, "/assets/") {
 			c.Next()
 			return
 		}
@@ -291,7 +293,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	})
 	engine.Use(func(c *gin.Context) {
 		uri := c.Request.RequestURI
-		if strings.HasPrefix(uri, assetsBasePath) {
+		if strings.HasPrefix(uri, assetsBasePath) || (c.GetBool("is_reseller") && strings.Contains(uri, "/assets/")) {
 			c.Header("Cache-Control", "max-age=31536000")
 		}
 	})

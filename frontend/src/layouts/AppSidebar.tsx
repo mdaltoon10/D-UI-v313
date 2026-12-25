@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentType, CSSProperties, ReactNode } from 'react';
+import type { ComponentType, CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Drawer, Layout, Menu, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
-import { useQuery } from '@tanstack/react-query';
 import {
   ApartmentOutlined,
   CloseOutlined,
@@ -35,7 +34,6 @@ import {
 } from '@ant-design/icons';
 
 import { endPanelSession } from '@/api/inboundInvalidation';
-import { keys } from '@/api/queryKeys';
 import { HttpUtil } from '@/utils';
 import { getAdminTranslations } from '@/utils/adminI18n';
 import { formatPanelVersion } from '@/lib/panel-version';
@@ -347,72 +345,6 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
   const navItems = useMemo(() => tabs.filter((tab) => tab.key !== LOGOUT_KEY), [tabs]);
   const utilItems = useMemo(() => tabs.filter((tab) => tab.key === LOGOUT_KEY), [tabs]);
 
-  // Dynamic count badges (owner-only endpoints guarded by enabled: !isReseller)
-  const { data: slimInboundsData } = useQuery({
-    queryKey: keys.inbounds.slim(),
-    queryFn: async () => {
-      const msg = await HttpUtil.get<unknown[]>('/panel/api/inbounds/list/slim', undefined, { silent: true });
-      return Array.isArray(msg?.obj) ? msg.obj : [];
-    },
-    staleTime: 15000,
-    enabled: !isReseller,
-  });
-  const inboundsCount = Array.isArray(slimInboundsData) ? slimInboundsData.length : 0;
-
-  const { data: groupsData } = useQuery({
-    queryKey: keys.clients.groups(),
-    queryFn: async () => {
-      const msg = await HttpUtil.get<unknown[]>('/panel/api/clients/groups', undefined, { silent: true });
-      return Array.isArray(msg?.obj) ? msg.obj : [];
-    },
-    staleTime: 15000,
-    enabled: !isReseller,
-  });
-  const groupsCount = Array.isArray(groupsData) ? groupsData.length : 0;
-
-  const { data: hostsData } = useQuery({
-    queryKey: keys.hosts.list(),
-    queryFn: async () => {
-      const msg = await HttpUtil.get<unknown[]>('/panel/api/hosts/list', undefined, { silent: true });
-      return Array.isArray(msg?.obj) ? msg.obj : [];
-    },
-    staleTime: 15000,
-    enabled: !isReseller,
-  });
-  const hostsCount = Array.isArray(hostsData) ? hostsData.length : 0;
-
-  const { data: nodesData } = useQuery({
-    queryKey: keys.nodes.list(),
-    queryFn: async () => {
-      const msg = await HttpUtil.get<unknown[]>('/panel/api/nodes/list', undefined, { silent: true });
-      return Array.isArray(msg?.obj) ? msg.obj : [];
-    },
-    staleTime: 15000,
-    enabled: !isReseller,
-  });
-  const nodesCount = Array.isArray(nodesData) ? nodesData.length : 0;
-
-  const { data: clientsTotalData } = useQuery({
-    queryKey: ['clients', 'totalBadgeCount'],
-    queryFn: async () => {
-      const msg = await HttpUtil.get<{ total?: number }>('/panel/api/clients/list/paged?page=1&pageSize=1', undefined, { silent: true });
-      return msg?.obj?.total ?? 0;
-    },
-    staleTime: 10000,
-  });
-  const clientsCount = typeof clientsTotalData === 'number' ? clientsTotalData : 0;
-
-  const { data: adminsData } = useQuery({
-    queryKey: ['admins', 'badgeList'],
-    queryFn: async () => {
-      const msg = await HttpUtil.get<unknown[]>('/panel/api/admins/list', undefined, { silent: true });
-      return Array.isArray(msg?.obj) ? msg.obj : [];
-    },
-    staleTime: 15000,
-    enabled: !isReseller,
-  });
-  const adminsCount = Array.isArray(adminsData) ? adminsData.length : 0;
-
   const settingsChildren = useMemo<NonNullable<MenuProps['items']>>(() => {
     const children: NonNullable<MenuProps['items']> = [
       {
@@ -499,12 +431,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
       {
         key: '/admin-access',
         icon: <TeamOutlined style={{ color: '#00b4d8' }} aria-hidden />,
-        label: (
-          <span className="menu-label-row">
-            <span>{adminTranslations.adminsList}</span>
-            <span className="menu-pill pill-green">{adminsCount}</span>
-          </span>
-        ),
+        label: adminTranslations.adminsList,
       },
       {
         key: '/clients-admin',
@@ -512,7 +439,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
         label: adminTranslations.clientsAdmin,
       },
     ],
-    [adminTranslations, adminsCount],
+    [adminTranslations],
   );
 
   const settingsActive = pathname === '/settings';
@@ -547,31 +474,11 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
   }
 
   const toMenuItems = useCallback(
-    (items: typeof tabs, hidePills: boolean): MenuProps['items'] =>
+    (items: typeof tabs): MenuProps['items'] =>
       items.map((tab) => {
         const Icon = tab.icon;
         const iconColor = iconColorByKey[tab.key] || '#00b4d8';
-
-        let pillBadge: ReactNode = null;
-        if (!hidePills && !isReseller) {
-          if (tab.key === '/inbounds') pillBadge = <span className="menu-pill pill-cyan">{inboundsCount}</span>;
-          if (tab.key === '/groups') pillBadge = <span className="menu-pill pill-teal">{groupsCount}</span>;
-          if (tab.key === '/nodes') pillBadge = <span className="menu-pill pill-purple">{nodesCount}</span>;
-          if (tab.key === '/hosts') pillBadge = <span className="menu-pill pill-orange">{hostsCount}</span>;
-          if (tab.key === ADMIN_PARENT_KEY) pillBadge = <span className="menu-pill pill-green">{adminsCount}</span>;
-        }
-        if (!hidePills && tab.key === '/clients') {
-          pillBadge = <span className="menu-pill pill-amber">{clientsCount}</span>;
-        }
-
-        const labelNode = pillBadge ? (
-          <span className="menu-label-row">
-            <span>{tab.title}</span>
-            {pillBadge}
-          </span>
-        ) : (
-          tab.title
-        );
+        const labelNode = tab.title;
 
         if (tab.key === '/settings') {
           return {
@@ -612,18 +519,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
           title: '',
         };
       }),
-    [
-      settingsChildren,
-      xrayChildren,
-      adminChildren,
-      inboundsCount,
-      clientsCount,
-      groupsCount,
-      nodesCount,
-      hostsCount,
-      adminsCount,
-      isReseller,
-    ],
+    [settingsChildren, xrayChildren, adminChildren],
   );
 
   const openLink = useCallback(
@@ -774,7 +670,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
             if (!railCollapsed) setOpenKeys(keys as string[]);
           }}
           className="sider-nav"
-          items={toMenuItems(navItems, railCollapsed)}
+          items={toMenuItems(navItems)}
           onClick={onMenuClick}
         />
         <Menu
@@ -782,7 +678,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
           mode="inline"
           selectedKeys={[selectedKey]}
           className="sider-utility"
-          items={toMenuItems(utilItems, railCollapsed)}
+          items={toMenuItems(utilItems)}
           onClick={onMenuClick}
         />
         <div className="sider-footer">
@@ -874,7 +770,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
             openKeys={openKeys}
             onOpenChange={(keys) => setOpenKeys(keys as string[])}
             className="drawer-menu drawer-nav"
-            items={toMenuItems(navItems, false)}
+            items={toMenuItems(navItems)}
             onClick={(info) => {
               onMenuClick(info);
               setDrawerOpen(false);
@@ -885,7 +781,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
             mode="inline"
             selectedKeys={[selectedKey]}
             className="drawer-menu drawer-utility"
-            items={toMenuItems(utilItems, false)}
+            items={toMenuItems(utilItems)}
             onClick={(info) => {
               onMenuClick(info);
               setDrawerOpen(false);
