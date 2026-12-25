@@ -42,6 +42,10 @@ jobs:
         env:
           CGO_ENABLED: 1
         run: |
+          go test ./internal/util/wirecodec/... -v
+          ./d-ui -v
+          mkdir -p /tmp/dui-smoke-db
+          DUI_DB_FOLDER=/tmp/dui-smoke-db XUI_DB_FOLDER=/tmp/dui-smoke-db ./d-ui migrate
           go test ./internal/sub/... -run Multiplier -v || true
           go vet ./internal/database/... ./internal/sub/... ./internal/web/middleware/... ./internal/web/session/... ./internal/web/controller/... ./internal/web/service/...
 

@@ -6892,7 +6892,7 @@ const file_node_wire_proto_rawDesc = "" +
 	"\x11recovery_required\x18\f \x01(\bR\x10recoveryRequired\"\xb3\x01\n" +
 	"\x1dInboundMovePeerRecoveryStatus\x12@\n" +
 	"\x04peer\x18\x01 \x01(\v2,.wirecodec.nodepb.v1.InboundMovePeerIdentityR\x04peer\x12P\n" +
-	"\bevidence\x18\x02 \x01(\v24.wirecodec.nodepb.v1.InboundMovePeerRecoveryEvidenceR\bevidenceB=Z;github.com/mdaltoon10/D-UI/v3/internal/util/wirecodec/nodepbb\x06proto3"
+	"\bevidence\x18\x02 \x01(\v24.wirecodec.nodepb.v1.InboundMovePeerRecoveryEvidenceR\bevidenceB>Z<github.com/mdaltoon10/D-UI/v3/internal/util/wirecodec/nodepbb\x06proto3"
 
 var (
 	file_node_wire_proto_rawDescOnce sync.Once
