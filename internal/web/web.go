@@ -33,6 +33,7 @@ import (
 	"github.com/mdaltoon10/D-UI/v3/internal/web/job"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/locale"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/middleware"
+	"github.com/mdaltoon10/D-UI/v3/internal/web/session"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/network"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/runtime"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/service"
