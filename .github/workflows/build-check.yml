@@ -47,7 +47,7 @@ jobs:
           go vet ./internal/database/... ./internal/sub/... ./internal/web/middleware/... ./internal/web/session/... ./internal/web/controller/... ./internal/web/service/...
 
       - name: Upload Test Binary Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: d-ui-v313-linux-amd64
           path: d-ui
