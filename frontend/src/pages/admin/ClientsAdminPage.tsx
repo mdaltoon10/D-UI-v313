@@ -404,8 +404,8 @@ function AdminClientsSubList({
 
   const clientBucket = useCallback((row: ClientSlim | null | undefined): Bucket | null => {
     if (!row) return null;
-    const traffic = row.traffic || {};
-    const used = (traffic.up || 0) + (traffic.down || 0);
+    const traffic = row.traffic;
+    const used = (traffic?.up || 0) + (traffic?.down || 0);
     const total = row.totalGB || 0;
     const now = Date.now();
     const expired = (row.expiryTime ?? 0) > 0 && (row.expiryTime ?? 0) <= now;
@@ -643,7 +643,7 @@ function AdminClientsSubList({
         </Tooltip>
       ),
     },
-  ], [t, togglingEmail, clientBucket, isOnline, inboundsById, datepicker, trafficDiff, isFa, expiryLabel, onDelete, onEdit, onResetTraffic, onShowInfo, onShowQr, onToggleEnable, getClientSpeed, onlines]);
+  ], [t, togglingEmail, clientBucket, isOnline, inboundsById, datepicker, trafficDiff, isFa, expiryLabel, onDelete, onEdit, onResetTraffic, onShowInfo, onShowQr, onToggleEnable, clientSpeed, onlines]);
 
   return (
     <div style={{ padding: isMobile ? '8px' : '16px', background: 'var(--ant-color-fill-quaternary)', borderRadius: '12px', margin: '8px 0', border: '1px solid var(--ant-color-border-secondary)' }}>
