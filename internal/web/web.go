@@ -356,12 +356,32 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		if c.GetBool("is_reseller") && c.GetHeader("X-Reseller-Redirected") != "true" {
 			prefix := strings.Trim(basePathAttr, "/")
 			reqPath := c.Request.URL.Path
-			if strings.HasPrefix(reqPath, "/"+prefix+"/") || reqPath == "/"+prefix {
-				newPath := strings.TrimPrefix(reqPath, "/"+prefix)
+			fullPrefix := "/" + prefix
+			if len(reqPath) >= len(fullPrefix) && strings.EqualFold(reqPath[:len(fullPrefix)], fullPrefix) && (len(reqPath) == len(fullPrefix) || reqPath[len(fullPrefix)] == '/') {
+				newPath := reqPath[len(fullPrefix):]
 				if newPath == "" || newPath == "/" {
 					newPath = basePath
 				} else {
+					// Redirect v3.7.1-style direct sub-paths (/clients, /authentication) into /panel/... while preserving reseller base_path
+					sub := strings.Trim(newPath, "/")
+					if sub == "clients" || sub == "authentication" || sub == "inbounds" || sub == "groups" || sub == "nodes" || sub == "hosts" || sub == "settings" || sub == "xray" || sub == "outbound" || sub == "routing" || sub == "api-docs" || sub == "admin-access" || sub == "clients-admin" || sub == "sponsors" {
+						target := strings.TrimRight(basePathAttr, "/") + "/panel/" + sub
+						if c.Request.URL.RawQuery != "" {
+							target += "?" + c.Request.URL.RawQuery
+						}
+						c.Redirect(http.StatusTemporaryRedirect, target)
+						c.Abort()
+						return
+					}
 					newPath = strings.TrimRight(basePath, "/") + "/" + strings.TrimLeft(newPath, "/")
+				}
+				// Prevent Gin RedirectTrailingSlash from issuing a 301 to /<mainBase>/panel/
+				// (which strips the reseller webPath from the browser URL on refresh).
+				mainPanelPrefix := strings.TrimRight(basePath, "/") + "/panel"
+				if newPath == mainPanelPrefix {
+					newPath = mainPanelPrefix + "/"
+				} else if strings.HasPrefix(newPath, mainPanelPrefix+"/") && len(newPath) > len(mainPanelPrefix)+1 && strings.HasSuffix(newPath, "/") {
+					newPath = strings.TrimRight(newPath, "/")
 				}
 				c.Request.URL.Path = newPath
 			}

@@ -35,7 +35,7 @@ export default function PanelLayout() {
         const path = location.pathname;
         const normalizedBase = basePath.endsWith('/') ? basePath.slice(0, -1) : basePath;
         let internalPath = path;
-        if (normalizedBase && internalPath.startsWith(normalizedBase)) {
+        if (normalizedBase && internalPath.toLowerCase().startsWith(normalizedBase.toLowerCase())) {
           internalPath = internalPath.substring(normalizedBase.length);
         }
         if (!internalPath.startsWith('/')) internalPath = `/${internalPath}`;

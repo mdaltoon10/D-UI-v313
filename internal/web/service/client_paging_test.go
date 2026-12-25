@@ -668,3 +668,47 @@ func TestCaseVariants(t *testing.T) {
 		t.Fatalf("ASCII variants = %v", got)
 	}
 }
+
+
+func TestListPagedCreatedByIsolation(t *testing.T) {
+	svc, inboundSvc, settingSvc := setupPagingServices(t)
+	db := database.GetDB()
+
+	master := model.ClientRecord{Email: "master@x", Enable: true, Group: "MasterGroup", CreatedBy: ""}
+	reseller := model.ClientRecord{Email: "reseller@x", Enable: true, Group: "ResellerGroup", CreatedBy: "reseller1"}
+	for _, rec := range []model.ClientRecord{master, reseller} {
+		if err := db.Create(&rec).Error; err != nil {
+			t.Fatalf("create %s: %v", rec.Email, err)
+		}
+	}
+
+	masterView, err := svc.ListPaged(inboundSvc, settingSvc, ClientPageParams{PageSize: 50})
+	if err != nil {
+		t.Fatalf("master ListPaged: %v", err)
+	}
+	if masterView.Total != 1 || masterView.Filtered != 1 || masterView.Summary.Total != 1 || masterView.Summary.Active != 1 {
+		t.Fatalf("masterView counts = (%d,%d,%d,%d), want (1,1,1,1)", masterView.Total, masterView.Filtered, masterView.Summary.Total, masterView.Summary.Active)
+	}
+	if got := pagedEmails(masterView.Items); !slices.Equal(got, []string{"master@x"}) {
+		t.Fatalf("masterView emails = %v, want [master@x]", got)
+	}
+
+	resellerView, err := svc.ListPaged(inboundSvc, settingSvc, ClientPageParams{PageSize: 50, CreatedBy: "reseller1"})
+	if err != nil {
+		t.Fatalf("reseller ListPaged: %v", err)
+	}
+	if resellerView.Total != 1 || resellerView.Filtered != 1 || resellerView.Summary.Total != 1 || resellerView.Summary.Active != 1 {
+		t.Fatalf("resellerView counts = (%d,%d,%d,%d), want (1,1,1,1)", resellerView.Total, resellerView.Filtered, resellerView.Summary.Total, resellerView.Summary.Active)
+	}
+	if got := pagedEmails(resellerView.Items); !slices.Equal(got, []string{"reseller@x"}) {
+		t.Fatalf("resellerView emails = %v, want [reseller@x]", got)
+	}
+
+	allView, err := svc.ListPaged(inboundSvc, settingSvc, ClientPageParams{PageSize: 50, CreatedBy: "all"})
+	if err != nil {
+		t.Fatalf("all ListPaged: %v", err)
+	}
+	if allView.Total != 2 || allView.Summary.Total != 2 || allView.Summary.Active != 2 {
+		t.Fatalf("allView counts = (%d,%d,%d), want (2,2,2)", allView.Total, allView.Summary.Total, allView.Summary.Active)
+	}
+}

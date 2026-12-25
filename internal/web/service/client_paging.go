@@ -173,6 +173,7 @@ type clientQuery struct {
 	db               *gorm.DB
 	joins            []clientQueryJoin
 	usedExpr         string
+	createdBy        string
 	nowMs            int64
 	expireDiffMs     int64
 	trafficDiffBytes int64
@@ -183,9 +184,10 @@ type clientQueryJoin struct {
 	args []any
 }
 
-func newClientQuery(db *gorm.DB, nowMs, expireDiffMs, trafficDiffBytes int64) clientQuery {
+func newClientQuery(db *gorm.DB, createdBy string, nowMs, expireDiffMs, trafficDiffBytes int64) clientQuery {
 	q := clientQuery{
 		db:               db,
+		createdBy:        createdBy,
 		nowMs:            nowMs,
 		expireDiffMs:     expireDiffMs,
 		trafficDiffBytes: trafficDiffBytes,
@@ -208,8 +210,19 @@ func newClientQuery(db *gorm.DB, nowMs, expireDiffMs, trafficDiffBytes int64) cl
 	return q
 }
 
+func scopeCreatedBy(tx *gorm.DB, col string, createdBy string) *gorm.DB {
+	trimmed := strings.TrimSpace(createdBy)
+	if strings.EqualFold(trimmed, "all") || trimmed == "*" {
+		return tx
+	}
+	if trimmed != "" {
+		return tx.Where("LOWER(COALESCE("+col+", '')) = LOWER(?)", trimmed)
+	}
+	return tx.Where("COALESCE("+col+", '') = ''")
+}
+
 func (q clientQuery) from() *gorm.DB {
-	tx := q.db.Table("clients AS c")
+	tx := scopeCreatedBy(q.db.Table("clients AS c"), "c.created_by", q.createdBy)
 	for _, j := range q.joins {
 		tx = tx.Joins(j.sql, j.args...)
 	}
@@ -300,14 +313,6 @@ func (q clientQuery) applyParams(tx *gorm.DB, params ClientPageParams, onlines [
 		where("TRIM(COALESCE(c.comment, '')) <> ''")
 	case "no":
 		where("TRIM(COALESCE(c.comment, '')) = ''")
-	}
-	if strings.EqualFold(params.CreatedBy, "all") || params.CreatedBy == "*" {
-		// Include all clients (master + all resellers)
-	} else if strings.TrimSpace(params.CreatedBy) != "" {
-		where("LOWER(COALESCE(c.created_by, '')) = LOWER(?)", strings.TrimSpace(params.CreatedBy))
-	} else {
-		// Default main-panel view shows only master-created clients
-		where("COALESCE(c.created_by, '') = ''")
 	}
 	if groups := parseCSVStrings(params.Group); len(groups) > 0 {
 		// The raw names cover non-ASCII capitals, which SQLite's LOWER() leaves alone.
@@ -407,10 +412,10 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 	}
 
 	onlines := inboundSvc.GetOnlineClients()
-	q := newClientQuery(db, time.Now().UnixMilli(), expireDiffMs, trafficDiffBytes)
+	q := newClientQuery(db, params.CreatedBy, time.Now().UnixMilli(), expireDiffMs, trafficDiffBytes)
 
 	var total int64
-	if err := db.Model(&model.ClientRecord{}).Count(&total).Error; err != nil {
+	if err := scopeCreatedBy(db.Model(&model.ClientRecord{}), "created_by", params.CreatedBy).Count(&total).Error; err != nil {
 		return nil, err
 	}
 
@@ -435,7 +440,7 @@ func (s *ClientService) ListPaged(inboundSvc *InboundService, settingSvc *Settin
 		}
 	}
 
-	groups, err := s.listGroupNames()
+	groups, err := s.listGroupNames(params.CreatedBy)
 	if err != nil {
 		return nil, err
 	}
@@ -589,7 +594,7 @@ func (q clientQuery) onlineEmails(onlines []string) ([]string, int, error) {
 	count := 0
 	for _, batch := range chunkStrings(onlines, sqlInChunk) {
 		var page []string
-		if err := q.db.Model(&model.ClientRecord{}).
+		if err := scopeCreatedBy(q.db.Model(&model.ClientRecord{}), "created_by", q.createdBy).
 			Where("COALESCE(enable, FALSE) = TRUE AND email IN ?", batch).
 			Order("id ASC").
 			Pluck("email", &page).Error; err != nil {
@@ -607,14 +612,17 @@ func (q clientQuery) onlineEmails(onlines []string) ([]string, int, error) {
 // the stored groups plus any name a client still carries. ListGroups also sums
 // per-client traffic per group, which this page never reads and which costs a
 // full join over client_traffics on every poll.
-func (s *ClientService) listGroupNames() ([]string, error) {
+func (s *ClientService) listGroupNames(createdBy string) ([]string, error) {
 	db := database.GetDB()
 	var stored []string
-	if err := db.Model(&model.ClientGroup{}).Pluck("name", &stored).Error; err != nil {
-		return nil, err
+	trimmedCreator := strings.TrimSpace(createdBy)
+	if trimmedCreator == "" || strings.EqualFold(trimmedCreator, "all") || trimmedCreator == "*" {
+		if err := db.Model(&model.ClientGroup{}).Pluck("name", &stored).Error; err != nil {
+			return nil, err
+		}
 	}
 	var used []string
-	if err := db.Model(&model.ClientRecord{}).
+	if err := scopeCreatedBy(db.Model(&model.ClientRecord{}), "created_by", createdBy).
 		Where("group_name <> ''").
 		Distinct().
 		Pluck("group_name", &used).Error; err != nil {

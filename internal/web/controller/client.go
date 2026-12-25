@@ -228,7 +228,18 @@ func (a *ClientController) listPaged(c *gin.Context) {
 		return
 	}
 	if session.IsResellerLogin(c) {
-		params.CreatedBy = session.GetLoginResellerUsername(c)
+		resellerUser := strings.TrimSpace(session.GetLoginResellerUsername(c))
+		if resellerUser == "" {
+			jsonObj(c, &service.ClientPageResponse{
+				Items:    []service.ClientSlim{},
+				Page:     1,
+				PageSize: 25,
+				Summary:  service.ClientsSummary{Online: []string{}, Depleted: []string{}, Expiring: []string{}, Deactive: []string{}},
+				Groups:   []string{},
+			}, nil)
+			return
+		}
+		params.CreatedBy = resellerUser
 	}
 	resp, err := a.clientService.ListPaged(&a.inboundService, &a.settingService, params)
 	if err != nil {

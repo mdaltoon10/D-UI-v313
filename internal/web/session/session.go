@@ -60,9 +60,6 @@ func GetLoginReseller(c *gin.Context) string {
 	s := sessions.Default(c)
 	obj := s.Get(getContextKey(c, loginResellerKey))
 	if obj == nil {
-		obj = s.Get(loginResellerKey)
-	}
-	if obj == nil {
 		return ""
 	}
 	switch v := obj.(type) {
@@ -79,9 +76,6 @@ func GetLoginReseller(c *gin.Context) string {
 func GetResellerSessionID(c *gin.Context) string {
 	s := sessions.Default(c)
 	obj := s.Get(getContextKey(c, loginResellerKey))
-	if obj == nil {
-		obj = s.Get(loginResellerKey)
-	}
 	if obj == nil {
 		return ""
 	}

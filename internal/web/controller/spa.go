@@ -86,6 +86,17 @@ func (a *XUIController) HandleNoRoutePanelSPA(c *gin.Context) bool {
 			if !session.IsLogin(c) {
 				serveDistPage(c, http.StatusUnauthorized, "login.html")
 			} else {
+				if !session.HasResellerSession(c) && session.GetMasterUser(c) != nil {
+					if wp := c.GetString("reseller_web_path"); wp != "" {
+						if db := database.GetDB(); db != nil {
+							var admin model.ResellerAdmin
+							if err := db.Where("LOWER(web_path) = LOWER(?)", wp).First(&admin).Error; err == nil {
+								c.Set("IMPERSONATE_RESELLER_ID", admin.Id)
+								c.Set("IMPERSONATE_RESELLER_USERNAME", admin.Username)
+							}
+						}
+					}
+				}
 				a.panelSPA(c)
 			}
 			return true
