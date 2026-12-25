@@ -38,7 +38,6 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
   const { t } = useTranslation();
   const { isMobile } = useMediaQuery();
   const [hiddenModalOpen, setHiddenModalOpen] = useState(false);
-  const [hiddenModalOpen, setHiddenModalOpen] = useState(false);
 
   const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage());
   const [inboundOptions, setInboundOptions] = useState<{ label: string; value: string }[]>([]);
