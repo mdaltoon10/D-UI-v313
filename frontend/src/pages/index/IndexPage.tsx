@@ -98,7 +98,7 @@ export default function IndexPage() {
   const [loading, setLoading] = useState(false);
   const [loadingTip, setLoadingTip] = useState(t('loading'));
 
-  const historyRangeKey = '3x-ui:overview-range:' + (basePath || '/');
+  const historyRangeKey = 'd-ui:overview-range:' + (basePath || '/');
   const [historyRange, setHistoryRange] = useState(() => readHistoryRange(historyRangeKey));
   const changeHistoryRange = (range: OverviewRange) => {
     setHistoryRange(range);

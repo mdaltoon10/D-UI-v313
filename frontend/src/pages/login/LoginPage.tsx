@@ -18,26 +18,52 @@ import {
   LockOutlined,
   MoonFilled,
   MoonOutlined,
+  SafetyOutlined,
   SunOutlined,
   TranslationOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-
 import { FormProvider, useForm } from 'react-hook-form';
+
 import { HttpUtil, LanguageManager } from '@/utils';
 import { FormField, rhfZodValidate } from '@/components/form/rhf';
 import { setMessageInstance } from '@/utils/messageBus';
-import SponsorSlot from '@/components/sponsor/SponsorSlot';
 import { pauseAnimationsUntilLeave, themeModeKey, useTheme } from '@/hooks/useTheme';
 import { LoginFormSchema, TwoFactorCodeSchema, type LoginFormValues } from '@/schemas/login';
 import './LoginPage.css';
 
+const HEADLINE_INTERVAL_MS = 2000;
+
 type LoginForm = LoginFormValues;
 
+const basePath = window.X_UI_BASE_PATH || '';
+
 export default function LoginPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { mode, isDark, isUltra, cycleTheme: advanceTheme, antdThemeConfig } = useTheme();
   const [messageApi, messageContextHolder] = message.useMessage();
+
+  const isFa = useMemo(() => i18n.language?.startsWith('fa'), [i18n.language]);
+
+  const isResellerPortal = useMemo(() => {
+    const path = window.location.pathname.toLowerCase();
+    if (path.includes('/portal/')) return true;
+    if (window.X_UI_IS_RESELLER) return true;
+    const resellerWebPath = window.X_UI_RESELLER_WEB_PATH;
+    if (resellerWebPath && path.includes(`/${resellerWebPath.toLowerCase()}`)) {
+      return true;
+    }
+    return false;
+  }, []);
+
+  useEffect(() => {
+    if (!isResellerPortal) {
+      localStorage.removeItem('daltoon_current_admin');
+      sessionStorage.removeItem('daltoon_is_reseller');
+      sessionStorage.removeItem('daltoon_reseller_webpath');
+      localStorage.removeItem('daltoon_reseller_webpath');
+    }
+  }, [isResellerPortal]);
 
   useEffect(() => {
     setMessageInstance(messageApi);
@@ -46,39 +72,101 @@ export default function LoginPage() {
   const [fetched, setFetched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [twoFactorEnable, setTwoFactorEnable] = useState(false);
+  const [headlineIndex, setHeadlineIndex] = useState(0);
   const methods = useForm<LoginForm>({
     defaultValues: { username: '', password: '', twoFactorCode: '' },
   });
   const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage());
 
+  const headlineWords = useMemo(
+    () => [t('pages.login.hello'), t('pages.login.title')],
+    [t],
+  );
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHeadlineIndex((i) => (i + 1) % headlineWords.length);
+    }, HEADLINE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [headlineWords.length]);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const msg = await HttpUtil.post('/getTwoFactorEnable');
-      if (cancelled) return;
-      if (msg.success) setTwoFactorEnable(!!msg.obj);
-      setFetched(true);
+      try {
+        const msg = await HttpUtil.post('/getTwoFactorEnable');
+        if (cancelled) return;
+        if (msg.success) setTwoFactorEnable(!!msg.obj);
+      } catch {
+        // ignore network errors during initial fetch
+      } finally {
+        if (!cancelled) setFetched(true);
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const onSubmit = useCallback(async (values: LoginForm) => {
-    setSubmitting(true);
-    try {
-      const isResellerPortal = typeof window !== 'undefined' && Boolean(window.X_UI_IS_RESELLER);
-      const portalWebPath = typeof window !== 'undefined' ? window.X_UI_RESELLER_WEB_PATH : undefined;
-      const payload = isResellerPortal
-        ? { ...values, isResellerPortal: true, ...(portalWebPath ? { portalWebPath } : {}) }
-        : values;
-      const msg = await HttpUtil.post('/login', payload);
-      // The URL is still the page the user asked for; the bare base path redirects to the panel.
-      if (msg.success) window.location.reload();
-    } finally {
-      setSubmitting(false);
+  const resellerWebPath = useMemo(() => {
+    if (window.X_UI_RESELLER_WEB_PATH) {
+      return window.X_UI_RESELLER_WEB_PATH;
     }
+    const match = window.location.pathname.match(/\/portal\/([^/]+)/i);
+    if (match && match[1]) {
+      return match[1];
+    }
+    return undefined;
   }, []);
+
+  const onSubmit = useCallback(
+    async (values: LoginForm) => {
+      setSubmitting(true);
+      try {
+        const payload = isResellerPortal
+          ? {
+              ...values,
+              isResellerPortal: true,
+              ...(resellerWebPath ? { portalWebPath: resellerWebPath } : {}),
+            }
+          : values;
+        const msg = await HttpUtil.post('/login', payload);
+        if (msg.success) {
+          const obj = msg.obj as {
+            isReseller?: boolean;
+            webPath?: string;
+            username?: string;
+            remark?: string;
+          } | null;
+          if (obj?.isReseller && obj?.webPath) {
+            localStorage.setItem(
+              'daltoon_current_admin',
+              JSON.stringify({
+                username: obj.username,
+                remark: obj.remark,
+                webPath: obj.webPath,
+              }),
+            );
+            const cleanBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
+            const webPathLower = obj.webPath.toLowerCase();
+            const cleanBaseLower = cleanBase.toLowerCase();
+            if (cleanBaseLower.endsWith(`/${webPathLower}/`)) {
+              window.location.href = `${cleanBase}panel/`;
+            } else {
+              window.location.href = `${cleanBase}${obj.webPath}/panel/`;
+            }
+          } else {
+            localStorage.removeItem('daltoon_current_admin');
+            const cleanBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
+            window.location.href = `${cleanBase}panel/`;
+          }
+        }
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [isResellerPortal, resellerWebPath],
+  );
 
   const onLangChange = useCallback((next: string) => {
     setLang(next);
@@ -135,7 +223,7 @@ export default function LoginPage() {
               id="login-theme-cycle"
               shape="circle"
               size="large"
-              className="login-toolbar-btn"
+              className="toolbar-btn"
               aria-label={themeLabel}
               title={themeLabel}
               icon={themeIcon}
@@ -160,7 +248,7 @@ export default function LoginPage() {
               <Button
                 shape="circle"
                 size="large"
-                className="login-toolbar-btn"
+                className="toolbar-btn"
                 aria-label={t('pages.settings.language')}
                 icon={<TranslationOutlined aria-hidden />}
               />
@@ -175,11 +263,22 @@ export default function LoginPage() {
             ) : (
               <div className="login-card">
                 <div className="brand">
-                  <span className="brand-name">3X-UI</span>
+                  <span className="brand-name">Daltoon-UI</span>
+                  {isResellerPortal ? (
+                    <div className="portal-tag reseller">
+                      <SafetyOutlined aria-hidden />
+                      <span>{isFa ? 'پورتال نمایندگان' : 'Reseller Portal'}</span>
+                    </div>
+                  ) : (
+                    <div className="portal-tag">
+                      <UserOutlined aria-hidden />
+                      <span>{isFa ? 'مالک پنل' : 'Panel Owner'}</span>
+                    </div>
+                  )}
                   <span className="brand-accent" aria-hidden="true" />
                 </div>
                 <h2 className="welcome">
-                  <b>{t('pages.login.title')}</b>
+                  <b key={headlineIndex}>{headlineWords[headlineIndex]}</b>
                 </h2>
 
                 <FormProvider {...methods}>
@@ -243,7 +342,6 @@ export default function LoginPage() {
                     </Form.Item>
                   </Form>
                 </FormProvider>
-                <SponsorSlot slot="login" variant="compact" className="login-sponsor" />
               </div>
             )}
           </div>

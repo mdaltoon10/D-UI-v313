@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentType, CSSProperties } from 'react';
+import type { ComponentType, CSSProperties, ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Drawer, Layout, Menu, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import {
   ApartmentOutlined,
   CloseOutlined,
@@ -23,16 +24,20 @@ import {
   PushpinFilled,
   PushpinOutlined,
   ReadOutlined,
+  SafetyCertificateOutlined,
   SafetyOutlined,
   SearchOutlined,
   SettingOutlined,
   SunOutlined,
+  TeamOutlined,
   TelegramFilled,
   WechatOutlined,
 } from '@ant-design/icons';
 
 import { endPanelSession } from '@/api/inboundInvalidation';
+import { keys } from '@/api/queryKeys';
 import { HttpUtil } from '@/utils';
+import { getAdminTranslations } from '@/utils/adminI18n';
 import { formatPanelVersion } from '@/lib/panel-version';
 import { pauseAnimationsUntilLeave, themeModeKey, useTheme } from '@/hooks/useTheme';
 import type { ThemeMode } from '@/hooks/useTheme';
@@ -41,18 +46,50 @@ import { useCommandPalette } from '@/components/command-palette/useCommandPalett
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
 import './AppSidebar.css';
 
-const DONATE_URL = 'https://donate.sanaei.dev/';
-// The palette listens for Ctrl as well as Cmd, so the chip must not show a
-// Mac glyph to the Linux and Windows operators who are most of this panel's.
+const DONATE_URL = 'https://donate.mDaltoon.dev/';
 const SHORTCUT_MODIFIER = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent) ? '⌘' : 'Ctrl';
-const DOCS_URL = 'https://docs.sanaei.dev/';
-const REPO_URL = 'https://github.com/MHSanaei/3x-ui';
+const DOCS_URL = 'https://docs.mDaltoon.dev/';
+const REPO_URL = 'https://github.com/mdaltoon10/D-UI-v313';
 const LOGOUT_KEY = '__logout__';
+const ADMIN_PARENT_KEY = 'admin-access-parent';
 const RAIL_WIDTH = 72;
 const SIDER_WIDTH = 220;
 const SIDEBAR_PINNED_KEY = 'sidebar-pinned';
 
 let hoveredAcrossRemounts = false;
+
+const iconColorByKey: Record<string, string> = {
+  '/': '#00b4d8',
+  '/inbounds': '#06b6d4',
+  '/clients': '#f59e0b',
+  '/groups': '#14b8a6',
+  '/nodes': '#8b5cf6',
+  '/hosts': '#f97316',
+  [ADMIN_PARENT_KEY]: '#00b4d8',
+  '/authentication': '#00b4d8',
+  '/outbound': '#a855f7',
+  '/routing': '#c084fc',
+  '/api-docs': '#14b8a6',
+  '/settings': '#94a3b8',
+  '/xray': '#38bdf8',
+  [LOGOUT_KEY]: '#ef4444',
+};
+
+function getDeveloperByText(lng: string): string {
+  const code = lng.toLowerCase();
+  if (code.startsWith('fa')) return 'توسعه دهنده';
+  if (code.startsWith('ar')) return 'تطوير بواسطة';
+  if (code.startsWith('ru')) return 'Разработчик';
+  if (code.startsWith('zh')) return '开发者';
+  if (code.startsWith('tr')) return 'Geliştirici';
+  if (code.startsWith('es')) return 'Desarrollador';
+  if (code.startsWith('pt')) return 'Desenvolvedor';
+  if (code.startsWith('vi')) return 'Nhà phát triển';
+  if (code.startsWith('ja')) return '開発者';
+  if (code.startsWith('uk')) return 'Розробник';
+  if (code.startsWith('id')) return 'Pengembang';
+  return 'Developer By';
+}
 
 function DonateButton({ ariaLabel }: { ariaLabel: string }) {
   return (
@@ -92,9 +129,9 @@ function VersionBadge({ version, collapsed }: { version: string; collapsed?: boo
       href={REPO_URL}
       target="_blank"
       rel="noopener noreferrer"
-      className="sider-version"
-      aria-label={`GitHub ${label}`}
-      title={label}
+      className={`sider-version${collapsed ? ' is-collapsed' : ''}`}
+      aria-label={`GitHub Daltoon-UI ${label}`}
+      title={`GitHub Daltoon-UI ${label}`}
     >
       <GithubOutlined aria-hidden />
       {!collapsed && <span className="sider-version-text">{label}</span>}
@@ -152,7 +189,9 @@ function readSidebarPinned() {
 function saveSidebarPinned(pinned: boolean) {
   try {
     localStorage.setItem(SIDEBAR_PINNED_KEY, String(pinned));
-  } catch {}
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export interface AppSidebarProps {
@@ -160,7 +199,7 @@ export interface AppSidebarProps {
 }
 
 export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { mode, isDark, isUltra, cycleTheme: advanceTheme } = useTheme();
   const { open: openCommandPalette } = useCommandPalette();
   const navigate = useNavigate();
@@ -168,6 +207,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
   const { allSetting } = useAllSettings();
   const showSubFormats = !!(allSetting.subJsonEnable || allSetting.subClashEnable);
   const showSubBalancers = !!allSetting.subJsonEnable;
+  const adminTranslations = useMemo(() => getAdminTranslations(i18n.language), [i18n.language]);
 
   const [hovered, setHovered] = useState(() => hoveredAcrossRemounts);
   const [pinned, setPinned] = useState(readSidebarPinned);
@@ -180,11 +220,8 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
     restoreDrawerFocus.current = true;
     setDrawerOpen(false);
   };
-
   const afterDrawerChange = (open: boolean) => {
     if (open) {
-      // The drawer initially focuses its wrapper; do not steal focus if the
-      // user has already moved to another control during the animation.
       if (document.activeElement?.contains(drawerCloseRef.current)) {
         drawerCloseRef.current?.focus({ preventScroll: true });
       }
@@ -200,18 +237,15 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
     [pinned],
   );
   const rootRef = useRef<HTMLDivElement>(null);
-
   const updateHovered = useCallback((value: boolean) => {
     hoveredAcrossRemounts = value;
     setHovered(value);
   }, []);
-
   const togglePinned = useCallback(() => {
     const next = !pinned;
     saveSidebarPinned(next);
     setPinned(next);
   }, [pinned]);
-
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const el = rootRef.current;
@@ -220,82 +254,214 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
     return () => window.clearTimeout(timer);
   }, [updateHovered]);
 
+  const isReseller = useMemo(() => {
+    if (typeof window !== 'undefined' && typeof window.X_UI_BASE_PATH !== 'undefined') {
+      return Boolean(window.X_UI_IS_RESELLER);
+    }
+    try {
+      return !!localStorage.getItem('daltoon_current_admin');
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const currentAdmin = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('daltoon_current_admin');
+      if (!raw) return null;
+      return JSON.parse(raw) as { username?: string; remark?: string; webPath?: string };
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const brandName = useMemo(() => {
+    if (currentAdmin?.remark) return currentAdmin.remark;
+    if (currentAdmin?.username) return currentAdmin.username;
+    if (isReseller && window.X_UI_RESELLER_USER) return window.X_UI_RESELLER_USER;
+    return 'Daltoon-UI';
+  }, [currentAdmin, isReseller]);
+
+  const collapsedBrand = useMemo(() => {
+    if (brandName === 'Daltoon-UI') return 'D';
+    return brandName.length > 2 ? brandName.substring(0, 2).toUpperCase() : brandName;
+  }, [brandName]);
+
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER || '';
 
-  const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
-    () => [
-      ...PANEL_ROUTES.map((route) => ({
-        key: route.path,
-        icon: route.icon,
-        title: t(route.titleKey),
-      })),
-      { key: LOGOUT_KEY, icon: LogoutOutlined, title: t('logout') },
-    ],
-    [t],
-  );
+  const tabs = useMemo<{ key: string; icon: ComponentType<{ style?: CSSProperties }>; title: string }[]>(() => {
+    if (isReseller) {
+      const resellerRoutes = PANEL_ROUTES.filter((r) => r.path === '/' || r.path === '/clients');
+      return [
+        ...resellerRoutes.map((route) => ({
+          key: route.path,
+          icon: route.icon as ComponentType<{ style?: CSSProperties }>,
+          title: t(route.titleKey),
+        })),
+        {
+          key: '/authentication',
+          icon: SafetyCertificateOutlined as ComponentType<{ style?: CSSProperties }>,
+          title: adminTranslations.authentication,
+        },
+        {
+          key: LOGOUT_KEY,
+          icon: LogoutOutlined as ComponentType<{ style?: CSSProperties }>,
+          title: t('logout'),
+        },
+      ];
+    }
 
-  const isReseller = typeof window !== 'undefined' && Boolean(window.X_UI_IS_RESELLER);
-  const navItems = useMemo(
-    () =>
-      tabs.filter((tab) => {
-        if (tab.key === LOGOUT_KEY || tab.key === '/admins') return false;
-        if (isReseller) return tab.key === '/' || tab.key === '/clients';
-        return true;
-      }),
-    [tabs, isReseller],
-  );
+    const ownerItems: { key: string; icon: ComponentType<{ style?: CSSProperties }>; title: string }[] = [];
+    for (const route of PANEL_ROUTES) {
+      if (
+        route.path === '/admins' ||
+        route.path === '/admin-access' ||
+        route.path === '/clients-admin' ||
+        route.path === '/authentication' ||
+        route.path === '/sponsors'
+      ) {
+        continue;
+      }
+      ownerItems.push({
+        key: route.path,
+        icon: route.icon as ComponentType<{ style?: CSSProperties }>,
+        title: t(route.titleKey),
+      });
+      if (route.path === '/hosts') {
+        ownerItems.push({
+          key: ADMIN_PARENT_KEY,
+          icon: SafetyCertificateOutlined as ComponentType<{ style?: CSSProperties }>,
+          title: adminTranslations.adminAccess,
+        });
+      }
+    }
+    ownerItems.push({
+      key: LOGOUT_KEY,
+      icon: LogoutOutlined as ComponentType<{ style?: CSSProperties }>,
+      title: t('logout'),
+    });
+    return ownerItems;
+  }, [t, isReseller, adminTranslations]);
+
+  const navItems = useMemo(() => tabs.filter((tab) => tab.key !== LOGOUT_KEY), [tabs]);
   const utilItems = useMemo(() => tabs.filter((tab) => tab.key === LOGOUT_KEY), [tabs]);
+
+  // Dynamic count badges (owner-only endpoints guarded by enabled: !isReseller)
+  const { data: slimInboundsData } = useQuery({
+    queryKey: keys.inbounds.slim(),
+    queryFn: async () => {
+      const msg = await HttpUtil.get<unknown[]>('/panel/api/inbounds/list/slim', undefined, { silent: true });
+      return Array.isArray(msg?.obj) ? msg.obj : [];
+    },
+    staleTime: 15000,
+    enabled: !isReseller,
+  });
+  const inboundsCount = Array.isArray(slimInboundsData) ? slimInboundsData.length : 0;
+
+  const { data: groupsData } = useQuery({
+    queryKey: keys.clients.groups(),
+    queryFn: async () => {
+      const msg = await HttpUtil.get<unknown[]>('/panel/api/clients/groups', undefined, { silent: true });
+      return Array.isArray(msg?.obj) ? msg.obj : [];
+    },
+    staleTime: 15000,
+    enabled: !isReseller,
+  });
+  const groupsCount = Array.isArray(groupsData) ? groupsData.length : 0;
+
+  const { data: hostsData } = useQuery({
+    queryKey: keys.hosts.list(),
+    queryFn: async () => {
+      const msg = await HttpUtil.get<unknown[]>('/panel/api/hosts/list', undefined, { silent: true });
+      return Array.isArray(msg?.obj) ? msg.obj : [];
+    },
+    staleTime: 15000,
+    enabled: !isReseller,
+  });
+  const hostsCount = Array.isArray(hostsData) ? hostsData.length : 0;
+
+  const { data: nodesData } = useQuery({
+    queryKey: keys.nodes.list(),
+    queryFn: async () => {
+      const msg = await HttpUtil.get<unknown[]>('/panel/api/nodes/list', undefined, { silent: true });
+      return Array.isArray(msg?.obj) ? msg.obj : [];
+    },
+    staleTime: 15000,
+    enabled: !isReseller,
+  });
+  const nodesCount = Array.isArray(nodesData) ? nodesData.length : 0;
+
+  const { data: clientsTotalData } = useQuery({
+    queryKey: ['clients', 'totalBadgeCount'],
+    queryFn: async () => {
+      const msg = await HttpUtil.get<{ total?: number }>('/panel/api/clients/list/paged?page=1&pageSize=1', undefined, { silent: true });
+      return msg?.obj?.total ?? 0;
+    },
+    staleTime: 10000,
+  });
+  const clientsCount = typeof clientsTotalData === 'number' ? clientsTotalData : 0;
+
+  const { data: adminsData } = useQuery({
+    queryKey: ['admins', 'badgeList'],
+    queryFn: async () => {
+      const msg = await HttpUtil.get<unknown[]>('/panel/api/admins/list', undefined, { silent: true });
+      return Array.isArray(msg?.obj) ? msg.obj : [];
+    },
+    staleTime: 15000,
+    enabled: !isReseller,
+  });
+  const adminsCount = Array.isArray(adminsData) ? adminsData.length : 0;
 
   const settingsChildren = useMemo<NonNullable<MenuProps['items']>>(() => {
     const children: NonNullable<MenuProps['items']> = [
       {
         key: '/settings#general',
-        icon: <SettingOutlined aria-hidden />,
+        icon: <SettingOutlined style={{ color: '#00b4d8' }} aria-hidden />,
         label: t('pages.settings.panelSettings'),
       },
       {
         key: '/settings#security',
-        icon: <SafetyOutlined aria-hidden />,
+        icon: <SafetyOutlined style={{ color: '#f43f5e' }} aria-hidden />,
         label: t('pages.settings.securitySettings'),
       },
       {
         key: '/settings#telegram',
-        icon: <TelegramFilled aria-hidden />,
+        icon: <TelegramFilled style={{ color: '#0ea5e9' }} aria-hidden />,
         label: t('pages.settings.TGBotSettings'),
       },
       {
         key: '/settings#email',
-        icon: <MailOutlined aria-hidden />,
+        icon: <MailOutlined style={{ color: '#f59e0b' }} aria-hidden />,
         label: t('pages.settings.emailSettings'),
       },
       {
         key: '/settings#discord',
-        icon: <DiscordOutlined aria-hidden />,
+        icon: <DiscordOutlined style={{ color: '#6366f1' }} aria-hidden />,
         label: t('pages.settings.discordSettings'),
       },
       {
         key: '/settings#wechat',
-        icon: <WechatOutlined aria-hidden />,
+        icon: <WechatOutlined style={{ color: '#22c55e' }} aria-hidden />,
         label: t('pages.settings.wechatSettings'),
       },
       {
         key: '/settings#subscription',
-        icon: <CloudServerOutlined aria-hidden />,
+        icon: <CloudServerOutlined style={{ color: '#8b5cf6' }} aria-hidden />,
         label: t('pages.settings.subSettings'),
       },
     ];
     if (showSubFormats) {
       children.push({
         key: '/settings#subscription-formats',
-        icon: <CodeOutlined aria-hidden />,
+        icon: <CodeOutlined style={{ color: '#ec4899' }} aria-hidden />,
         label: t('menu.subFormats'),
       });
     }
     if (showSubBalancers) {
       children.push({
         key: '/settings#subscription-balancers',
-        icon: <ApartmentOutlined aria-hidden />,
+        icon: <ApartmentOutlined style={{ color: '#14b8a6' }} aria-hidden />,
         label: t('pages.settings.subBalancers.menu'),
       });
     }
@@ -306,35 +472,71 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
     () => [
       {
         key: '/xray#basic',
-        icon: <SettingOutlined aria-hidden />,
+        icon: <SettingOutlined style={{ color: '#38bdf8' }} aria-hidden />,
         label: t('pages.xray.basicTemplate'),
       },
       {
         key: '/xray#balancer',
-        icon: <ClusterOutlined aria-hidden />,
+        icon: <ClusterOutlined style={{ color: '#a855f7' }} aria-hidden />,
         label: t('pages.xray.Balancers'),
       },
-      { key: '/xray#dns', icon: <DatabaseOutlined aria-hidden />, label: 'DNS' },
+      {
+        key: '/xray#dns',
+        icon: <DatabaseOutlined style={{ color: '#00b4d8' }} aria-hidden />,
+        label: 'DNS',
+      },
       {
         key: '/xray#advanced',
-        icon: <CodeOutlined aria-hidden />,
+        icon: <CodeOutlined style={{ color: '#f97316' }} aria-hidden />,
         label: t('pages.xray.advancedTemplate'),
       },
     ],
     [t],
   );
 
+  const adminChildren = useMemo<NonNullable<MenuProps['items']>>(
+    () => [
+      {
+        key: '/admin-access',
+        icon: <TeamOutlined style={{ color: '#00b4d8' }} aria-hidden />,
+        label: (
+          <span className="menu-label-row">
+            <span>{adminTranslations.adminsList}</span>
+            <span className="menu-pill pill-green">{adminsCount}</span>
+          </span>
+        ),
+      },
+      {
+        key: '/clients-admin',
+        icon: <SafetyOutlined style={{ color: '#ec4899' }} aria-hidden />,
+        label: adminTranslations.clientsAdmin,
+      },
+    ],
+    [adminTranslations, adminsCount],
+  );
+
   const settingsActive = pathname === '/settings';
   const xrayActive = pathname === '/xray';
+  const adminActive = pathname === '/admin-access' || pathname === '/admins' || pathname === '/clients-admin';
   const selectedKey = settingsActive
     ? `/settings${hash || '#general'}`
     : xrayActive
       ? `/xray${hash || '#basic'}`
-      : pathname === ''
-        ? '/'
-        : pathname;
+      : adminActive
+        ? pathname.includes('/clients-admin')
+          ? '/clients-admin'
+          : '/admin-access'
+        : pathname === ''
+          ? '/'
+          : pathname;
+  const openSubmenu = settingsActive
+    ? '/settings'
+    : xrayActive
+      ? '/xray'
+      : adminActive
+        ? ADMIN_PARENT_KEY
+        : null;
 
-  const openSubmenu = settingsActive ? '/settings' : xrayActive ? '/xray' : null;
   const [openKeys, setOpenKeys] = useState<string[]>(() => (openSubmenu ? [openSubmenu] : []));
   const [prevOpenSubmenu, setPrevOpenSubmenu] = useState(openSubmenu);
   if (openSubmenu !== prevOpenSubmenu) {
@@ -345,37 +547,127 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
   }
 
   const toMenuItems = useCallback(
-    (items: typeof tabs): MenuProps['items'] =>
+    (items: typeof tabs, hidePills: boolean): MenuProps['items'] =>
       items.map((tab) => {
         const Icon = tab.icon;
+        const iconColor = iconColorByKey[tab.key] || '#00b4d8';
+
+        let pillBadge: ReactNode = null;
+        if (!hidePills && !isReseller) {
+          if (tab.key === '/inbounds') pillBadge = <span className="menu-pill pill-cyan">{inboundsCount}</span>;
+          if (tab.key === '/groups') pillBadge = <span className="menu-pill pill-teal">{groupsCount}</span>;
+          if (tab.key === '/nodes') pillBadge = <span className="menu-pill pill-purple">{nodesCount}</span>;
+          if (tab.key === '/hosts') pillBadge = <span className="menu-pill pill-orange">{hostsCount}</span>;
+          if (tab.key === ADMIN_PARENT_KEY) pillBadge = <span className="menu-pill pill-green">{adminsCount}</span>;
+        }
+        if (!hidePills && tab.key === '/clients') {
+          pillBadge = <span className="menu-pill pill-amber">{clientsCount}</span>;
+        }
+
+        const labelNode = pillBadge ? (
+          <span className="menu-label-row">
+            <span>{tab.title}</span>
+            {pillBadge}
+          </span>
+        ) : (
+          tab.title
+        );
+
         if (tab.key === '/settings') {
           return {
             key: tab.key,
-            icon: <Icon aria-hidden />,
-            label: tab.title,
+            icon: <Icon style={{ color: iconColor }} aria-hidden />,
+            label: labelNode,
             children: settingsChildren,
           };
         }
         if (tab.key === '/xray') {
           return {
             key: tab.key,
-            icon: <Icon aria-hidden />,
-            label: tab.title,
+            icon: <Icon style={{ color: iconColor }} aria-hidden />,
+            label: labelNode,
             children: xrayChildren,
           };
         }
-        return { key: tab.key, icon: <Icon aria-hidden />, label: tab.title, title: '' };
+        if (tab.key === ADMIN_PARENT_KEY) {
+          return {
+            key: tab.key,
+            icon: <Icon style={{ color: iconColor }} aria-hidden />,
+            label: labelNode,
+            children: adminChildren,
+          };
+        }
+        if (tab.key === LOGOUT_KEY) {
+          return {
+            key: tab.key,
+            icon: <Icon style={{ color: iconColor }} aria-hidden />,
+            label: <span style={{ color: '#ef4444' }}>{tab.title}</span>,
+            title: '',
+          };
+        }
+        return {
+          key: tab.key,
+          icon: <Icon style={{ color: iconColor }} aria-hidden />,
+          label: labelNode,
+          title: '',
+        };
       }),
-    [settingsChildren, xrayChildren],
+    [
+      settingsChildren,
+      xrayChildren,
+      adminChildren,
+      inboundsCount,
+      clientsCount,
+      groupsCount,
+      nodesCount,
+      hostsCount,
+      adminsCount,
+      isReseller,
+    ],
   );
 
   const openLink = useCallback(
     (key: string) => {
       if (key === LOGOUT_KEY) {
         const logout = async () => {
+          let webPath: string | null = window.X_UI_RESELLER_WEB_PATH || null;
+          if (!webPath && isReseller) {
+            try {
+              const raw = localStorage.getItem('daltoon_current_admin');
+              if (raw) {
+                const parsed = JSON.parse(raw) as { webPath?: string };
+                if (parsed?.webPath) webPath = parsed.webPath;
+              }
+            } catch {
+              // ignore parse error
+            }
+          }
+
+          let logoutRedirect = window.X_UI_BASE_PATH || '/';
+          const cleanBase = logoutRedirect.endsWith('/') ? logoutRedirect : `${logoutRedirect}/`;
+          if (isReseller && webPath) {
+            const cleanBaseLower = cleanBase.toLowerCase();
+            const webPathLower = String(webPath).toLowerCase();
+            const rootBase = cleanBaseLower.includes(`/${webPathLower}/`)
+              ? `${cleanBase.substring(0, cleanBaseLower.indexOf(`/${webPathLower}/`))}/`
+              : cleanBase;
+            logoutRedirect = `${rootBase}portal/${webPath}`;
+          } else {
+            logoutRedirect = cleanBase;
+          }
+
+          localStorage.removeItem('daltoon_current_admin');
+          sessionStorage.removeItem('daltoon_is_reseller');
+          sessionStorage.removeItem('daltoon_reseller_webpath');
+          localStorage.removeItem('daltoon_reseller_webpath');
+
           endPanelSession();
-          await HttpUtil.post('/logout');
-          window.location.href = window.X_UI_BASE_PATH || '/';
+          try {
+            await HttpUtil.post('/logout');
+          } catch {
+            // ignore network error on logout
+          }
+          window.location.replace(logoutRedirect);
         };
         if (confirmLeave) {
           confirmLeave(logout);
@@ -386,7 +678,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
       }
       navigate(key);
     },
-    [confirmLeave, navigate],
+    [confirmLeave, isReseller, navigate],
   );
 
   const onMenuClick = useCallback<NonNullable<MenuProps['onClick']>>(
@@ -420,9 +712,9 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
         collapsedWidth={RAIL_WIDTH}
         collapsed={railCollapsed}
       >
-        <div className="sider-brand">
+        <div className={`sider-brand${railCollapsed ? ' sider-brand-collapsed' : ''}`}>
           <div className="brand-block">
-            <span className="brand-text">{railCollapsed ? '3X' : '3X-UI'}</span>
+            <span className="brand-text">{railCollapsed ? collapsedBrand : brandName}</span>
           </div>
           {!railCollapsed && (
             <div className="brand-actions">
@@ -482,7 +774,7 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
             if (!railCollapsed) setOpenKeys(keys as string[]);
           }}
           className="sider-nav"
-          items={toMenuItems(navItems)}
+          items={toMenuItems(navItems, railCollapsed)}
           onClick={onMenuClick}
         />
         <Menu
@@ -490,10 +782,18 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
           mode="inline"
           selectedKeys={[selectedKey]}
           className="sider-utility"
-          items={toMenuItems(utilItems)}
+          items={toMenuItems(utilItems, railCollapsed)}
           onClick={onMenuClick}
         />
         <div className="sider-footer">
+          {!railCollapsed && (
+            <div className="developer-footer">
+              <span>{getDeveloperByText(i18n.language || 'en-US')} </span>
+              <a href="https://t.me/mDaltoon" target="_blank" rel="noopener noreferrer">
+                mDaltoon
+              </a>
+            </div>
+          )}
           <VersionBadge version={panelVersion} collapsed={railCollapsed} />
         </div>
       </Layout.Sider>
@@ -505,18 +805,24 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
         aria-label={t('commandPalette.navigation')}
         focusable={{ focusTriggerAfterClose: false }}
         afterOpenChange={afterDrawerChange}
-        rootClassName={currentTheme}
-        size="min(82vw, 320px)"
+        rootClassName={`pasarguard-drawer ${currentTheme}`}
+        size="min(84vw, 320px)"
         styles={{
           wrapper: { padding: 0 },
-          body: { padding: 0, display: 'flex', flexDirection: 'column', height: '100%' },
+          body: {
+            padding: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            height: '100%',
+            background: isDark ? '#0d0f14' : '#ffffff',
+          },
           header: { display: 'none' },
         }}
         onClose={dismissDrawer}
       >
         <div className="drawer-header">
           <div className="brand-block">
-            <span className="drawer-brand">3X-UI</span>
+            <span className="drawer-brand">{brandName}</span>
           </div>
           <div className="drawer-header-actions">
             <DocsButton ariaLabel={t('menu.docs') || 'Documentation'} />
@@ -548,42 +854,51 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
             openCommandPalette();
           }}
           aria-label={t('commandPalette.title') || 'Command Palette (Ctrl + K)'}
-          style={{ margin: '8px 12px 4px', width: 'calc(100% - 24px)' }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="sidebar-command-left">
             <SearchOutlined aria-hidden className="sidebar-command-icon" />
-            <span>{t('commandPalette.search') || 'Search...'}</span>
+            <span className="sidebar-command-text">
+              {t('commandPalette.search') || 'Search...'}
+            </span>
           </span>
           <span className="sidebar-command-kbd">
             <span className="kbd-cmd">{SHORTCUT_MODIFIER}</span>
             <span className="kbd-key">K</span>
           </span>
         </button>
-        <Menu
-          theme={currentTheme}
-          mode="inline"
-          selectedKeys={[selectedKey]}
-          openKeys={openKeys}
-          onOpenChange={(keys) => setOpenKeys(keys as string[])}
-          className="drawer-menu drawer-nav"
-          items={toMenuItems(navItems)}
-          onClick={(info) => {
-            onMenuClick(info);
-            setDrawerOpen(false);
-          }}
-        />
-        <Menu
-          theme={currentTheme}
-          mode="inline"
-          selectedKeys={[selectedKey]}
-          className="drawer-menu drawer-utility"
-          items={toMenuItems(utilItems)}
-          onClick={(info) => {
-            onMenuClick(info);
-            setDrawerOpen(false);
-          }}
-        />
+        <div className="drawer-menu-container">
+          <Menu
+            theme={currentTheme}
+            mode="inline"
+            selectedKeys={[selectedKey]}
+            openKeys={openKeys}
+            onOpenChange={(keys) => setOpenKeys(keys as string[])}
+            className="drawer-menu drawer-nav"
+            items={toMenuItems(navItems, false)}
+            onClick={(info) => {
+              onMenuClick(info);
+              setDrawerOpen(false);
+            }}
+          />
+          <Menu
+            theme={currentTheme}
+            mode="inline"
+            selectedKeys={[selectedKey]}
+            className="drawer-menu drawer-utility"
+            items={toMenuItems(utilItems, false)}
+            onClick={(info) => {
+              onMenuClick(info);
+              setDrawerOpen(false);
+            }}
+          />
+        </div>
         <div className="drawer-footer">
+          <div className="developer-footer">
+            <span>{getDeveloperByText(i18n.language || 'en-US')} </span>
+            <a href="https://t.me/mDaltoon" target="_blank" rel="noopener noreferrer">
+              mDaltoon
+            </a>
+          </div>
           <VersionBadge version={panelVersion} />
         </div>
       </Drawer>
@@ -593,12 +908,8 @@ export default function AppSidebar({ confirmLeave }: AppSidebarProps = {}) {
           ref={drawerTriggerRef}
           className="drawer-handle"
           type="button"
-          aria-label={t('menu.openMenu')}
-          aria-haspopup="dialog"
-          onClick={() => {
-            restoreDrawerFocus.current = false;
-            setDrawerOpen(true);
-          }}
+          aria-label={t('menu.openMenu') || 'Menu'}
+          onClick={() => setDrawerOpen(true)}
         >
           <MenuOutlined aria-hidden />
         </button>

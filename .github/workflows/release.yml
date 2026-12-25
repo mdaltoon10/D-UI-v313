@@ -1,4 +1,4 @@
-name: Release 3X-UI
+name: Release D-UI
 
 on:
   workflow_dispatch:
@@ -64,7 +64,7 @@ jobs:
           npm run build
         working-directory: frontend
 
-      - name: Build 3X-UI
+      - name: Build D-UI
         run: |
           CURL_RETRY="--retry 5 --retry-all-errors --retry-delay 3"
           fetch() { wget -q --tries=5 --waitretry=10 --retry-on-http-error=429,500,502,503 "$@"; }
@@ -243,7 +243,7 @@ jobs:
             mingw-w64-ucrt-x86_64-sqlite3
             mingw-w64-ucrt-x86_64-pkg-config
 
-      - name: Build 3X-UI for Windows (CGO)
+      - name: Build D-UI for Windows (CGO)
         shell: msys2 {0}
         run: |
           export PATH="/c/hostedtoolcache/windows/go/$(ls /c/hostedtoolcache/windows/go | sort -V | tail -n1)/x64/bin:$PATH"
@@ -267,16 +267,16 @@ jobs:
           if [[ "$GITHUB_REF" != refs/tags/* ]]; then
             LDFLAGS="$LDFLAGS -X github.com/mdaltoon10/D-UI/v3/internal/config.buildCommit=${GITHUB_SHA:0:8} -X github.com/mdaltoon10/D-UI/v3/internal/config.buildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           fi
-          go build -buildvcs=true -ldflags "$LDFLAGS" -o xui-release.exe -v .
+          go build -buildvcs=true -ldflags "$LDFLAGS" -o dui-release.exe -v .
 
       - name: Copy and download resources
         shell: pwsh
         run: |
           $retry = @{ MaximumRetryCount = 5; RetryIntervalSec = 10 }
           mkdir d-ui
-          Copy-Item xui-release.exe x-ui\3x-ui.exe
-          mkdir x-ui\bin
-          cd x-ui\bin
+          Copy-Item dui-release.exe d-ui\d-ui.exe
+          mkdir d-ui\bin
+          cd d-ui\bin
 
           # Download Xray for Windows
           $Xray_URL = "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/"
@@ -307,17 +307,17 @@ jobs:
       - name: Package to Zip
         shell: pwsh
         run: |
-          Compress-Archive -Path .\x-ui -DestinationPath "x-ui-windows-amd64.zip"
-          $hash = (Get-FileHash x-ui-windows-amd64.zip -Algorithm SHA256).Hash.ToLower()
-          [IO.File]::WriteAllText("$PWD\x-ui-windows-amd64.zip.sha256", "$hash  x-ui-windows-amd64.zip`n")
+          Compress-Archive -Path .\d-ui -DestinationPath "d-ui-windows-amd64.zip"
+          $hash = (Get-FileHash d-ui-windows-amd64.zip -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD\d-ui-windows-amd64.zip.sha256", "$hash  d-ui-windows-amd64.zip`n")
 
       - name: Upload files to Artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: x-ui-windows-amd64
+          name: d-ui-windows-amd64
           path: |
-            ./x-ui-windows-amd64.zip
-            ./x-ui-windows-amd64.zip.sha256
+            ./d-ui-windows-amd64.zip
+            ./d-ui-windows-amd64.zip.sha256
 
       - name: Upload files to GH release
         uses: svenstaro/upload-release-action@v2
@@ -325,7 +325,7 @@ jobs:
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ github.ref_name }}
-          file: x-ui-windows-amd64.zip*
+          file: d-ui-windows-amd64.zip*
           file_glob: true
           overwrite: true
           prerelease: true

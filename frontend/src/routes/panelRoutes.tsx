@@ -28,6 +28,7 @@ const XrayPage = lazy(() => import('@/pages/xray/XrayPage'));
 const ApiDocsPage = lazy(() => import('@/pages/api-docs/ApiDocsPage'));
 const SponsorsPage = lazy(() => import('@/pages/sponsors/SponsorsPage'));
 const AdminAccessPage = lazy(() => import('@/pages/admin/AdminAccessPage'));
+const ClientsAdminPage = lazy(() => import('@/pages/admin/ClientsAdminPage'));
 const AuthenticationPage = lazy(() => import('@/pages/admin/AuthenticationPage'));
 
 export interface PanelRoute {
@@ -52,6 +53,7 @@ export const PANEL_ROUTES: PanelRoute[] = [
   { path: '/xray', titleKey: 'menu.xray', icon: ToolOutlined, component: XrayPage },
   { path: '/api-docs', titleKey: 'menu.apiDocs', icon: ApiOutlined, component: ApiDocsPage },
   { path: '/admin-access', titleKey: 'menu.admins', icon: UserSwitchOutlined, component: AdminAccessPage },
+  { path: '/clients-admin', titleKey: 'menu.admins', icon: SafetyCertificateOutlined, component: ClientsAdminPage },
   { path: '/admins', titleKey: 'menu.admins', icon: UserSwitchOutlined, component: AdminAccessPage },
   { path: '/authentication', titleKey: 'menu.authentication', icon: SafetyCertificateOutlined, component: AuthenticationPage },
   { path: '/sponsors', titleKey: 'menu.sponsors', icon: CrownOutlined, component: SponsorsPage },

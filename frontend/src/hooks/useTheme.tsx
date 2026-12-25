@@ -119,10 +119,17 @@ const DARK_TOKENS = {
   fontFamily: "'Vazirmatn', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
 };
 const ULTRA_DARK_TOKENS = {
-  colorBgBase: '#000',
-  colorBgLayout: '#000',
-  colorBgContainer: '#101013',
-  colorBgElevated: '#1a1a1e',
+  colorPrimary: '#00b4d8',
+  colorSuccess: '#00b4d8',
+  colorInfo: '#06b6d4',
+  colorWarning: '#f59e0b',
+  colorError: '#ef4444',
+  colorBgBase: '#050507',
+  colorBgLayout: '#050507',
+  colorBgContainer: '#0f1015',
+  colorBgElevated: '#17181f',
+  borderRadius: 10,
+  fontFamily: "'Vazirmatn', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
 };
 const DARK_LAYOUT_TOKENS = {
   bodyBg: '#0d0e12',
@@ -134,12 +141,12 @@ const DARK_LAYOUT_TOKENS = {
   triggerColor: '#ffffff',
 };
 const ULTRA_DARK_LAYOUT_TOKENS = {
-  bodyBg: '#000',
-  headerBg: '#050507',
+  bodyBg: '#050507',
+  headerBg: '#08080c',
   headerColor: '#ffffff',
-  footerBg: '#000',
-  siderBg: '#050507',
-  triggerBg: '#1a1a1e',
+  footerBg: '#050507',
+  siderBg: '#08080c',
+  triggerBg: '#101013',
   triggerColor: '#ffffff',
 };
 const DARK_MENU_TOKENS = {
@@ -148,15 +155,15 @@ const DARK_MENU_TOKENS = {
   darkPopupBg: '#16181f',
 };
 const ULTRA_DARK_MENU_TOKENS = {
-  darkItemBg: '#050507',
-  darkSubMenuItemBg: '#000',
+  darkItemBg: '#08080c',
+  darkSubMenuItemBg: '#050507',
   darkPopupBg: '#101013',
 };
 const DARK_CARD_TOKENS = {
   colorBorderSecondary: 'rgba(255, 255, 255, 0.07)',
 };
 const ULTRA_DARK_CARD_TOKENS = {
-  colorBorderSecondary: 'rgba(255, 255, 255, 0.04)',
+  colorBorderSecondary: 'rgba(255, 255, 255, 0.05)',
 };
 const STATISTIC_TOKENS = {
   contentFontSize: 17,
@@ -168,23 +175,14 @@ const LIGHT_CONTRAST_TOKENS = {
   colorTextPlaceholder: '#767676',
   colorError: '#cf1322',
   colorErrorText: '#cf1322',
-  colorSuccessText: '#237804',
+  colorSuccessText: '#0077b6',
 };
 const LIGHT_BUTTON_TOKENS = {
-  colorPrimary: '#0958d9',
-  colorPrimaryHover: '#2468e5',
-  colorPrimaryActive: '#073ea8',
+  colorPrimary: '#0077b6',
+  colorPrimaryHover: '#0096c7',
+  colorPrimaryActive: '#005f8d',
 };
 
-// hashed:false drops the `:where(.css-<hash>)` wrapper antd puts around every
-// rule. It costs nothing in specificity — `:where()` contributes zero, so the
-// panel's own `.ant-*` overrides still win — and it removes roughly 5,700
-// wrappers, 16% of the generated stylesheet, from what the browser has to parse.
-//
-// cssVar.key pins the CSS-variable scope. Every panel page mounts its own
-// ConfigProvider (there is no root one), and without a fixed key each mints a
-// fresh useId-derived scope, so navigating re-serialises and re-injects the whole
-// token block under a new class instead of reusing the one already in the head.
 const SHARED_STYLE_CONFIG = {
   hashed: false,
   cssVar: { key: 'xui' },

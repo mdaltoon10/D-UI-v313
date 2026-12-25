@@ -52,6 +52,7 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	g.GET("/api-docs", a.panelSPA)
 	g.GET("/admins", a.panelSPA)
 	g.GET("/admin-access", a.panelSPA)
+	g.GET("/clients-admin", a.panelSPA)
 	g.GET("/authentication", a.panelSPA)
 
 	// SPA pages built by Vite don't have a server-rendered <meta name="csrf-token">,
