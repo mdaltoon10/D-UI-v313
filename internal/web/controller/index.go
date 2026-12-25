@@ -49,6 +49,7 @@ func NewIndexController(g *gin.RouterGroup) *IndexController {
 // initRouter sets up the routes for index, login, logout, and two-factor authentication.
 func (a *IndexController) initRouter(g *gin.RouterGroup) {
 	g.GET("/", a.index)
+	g.GET("/portal/:webPath", a.portalLogin)
 	g.GET("/csrf-token", a.csrfToken)
 	g.GET("/sponsors", a.sponsors)
 	g.GET("/sponsors/logo/:name", a.sponsorLogo)
@@ -81,10 +82,64 @@ func (a *IndexController) sponsorLogo(c *gin.Context) {
 	c.Data(http.StatusOK, contentType, data)
 }
 
+func (a *IndexController) portalLogin(c *gin.Context) {
+	webPath := c.Param("webPath")
+	if webPath != "" {
+		if db := database.GetDB(); db != nil {
+			var admin model.ResellerAdmin
+			if err := db.Where("LOWER(web_path) = LOWER(?)", webPath).First(&admin).Error; err != nil {
+				c.String(http.StatusNotFound, "404 Not Found")
+				return
+			}
+			c.Set("is_reseller", true)
+			c.Set("reseller_web_path", admin.WebPath)
+		}
+	}
+	// Only auto-redirect if the browser actually holds a reseller session matching this portal.
+	if resellerId := session.GetResellerSessionID(c); resellerId != "" {
+		if db := database.GetDB(); db != nil {
+			var admin model.ResellerAdmin
+			if err := db.Where("id = ?", resellerId).First(&admin).Error; err == nil {
+				if strings.EqualFold(admin.WebPath, webPath) {
+					mainBasePath, _ := a.settingService.GetBasePath()
+					if mainBasePath == "" {
+						mainBasePath = "/"
+					}
+					if !strings.HasSuffix(mainBasePath, "/") {
+						mainBasePath += "/"
+					}
+					c.Header("Cache-Control", "no-store")
+					c.Redirect(http.StatusTemporaryRedirect, mainBasePath+admin.WebPath+"/panel/")
+					return
+				}
+			}
+		}
+	}
+	// Unauthenticated visitors, different resellers, or a logged-in master admin
+	// see the portal login page so they can authenticate as this reseller.
+	serveDistPage(c, http.StatusOK, "login.html")
+}
+
 // index handles the root route, redirecting logged-in users to the panel or showing the login page.
 func (a *IndexController) index(c *gin.Context) {
 	if session.IsLogin(c) {
 		c.Header("Cache-Control", "no-store")
+		if resellerId := session.GetResellerSessionID(c); resellerId != "" {
+			if db := database.GetDB(); db != nil {
+				var admin model.ResellerAdmin
+				if err := db.Where("id = ?", resellerId).First(&admin).Error; err == nil {
+					mainBasePath, _ := a.settingService.GetBasePath()
+					if mainBasePath == "" {
+						mainBasePath = "/"
+					}
+					if !strings.HasSuffix(mainBasePath, "/") {
+						mainBasePath += "/"
+					}
+					c.Redirect(http.StatusTemporaryRedirect, mainBasePath+admin.WebPath+"/panel/")
+					return
+				}
+			}
+		}
 		c.Redirect(http.StatusTemporaryRedirect, c.GetString("base_path")+"panel/")
 		return
 	}
@@ -150,11 +205,22 @@ func (a *IndexController) login(c *gin.Context) {
 			} else {
 				logger.Warningf("failed reseller login: username=%q, IP=%q, reason=%q", form.Username, remoteIP, reason)
 			}
+			a.tgbot.UserLoginNotify(tgbot.LoginAttempt{
+				Username: safeUser,
+				IP:       remoteIP,
+				Time:     timeStr,
+				Status:   tgbot.LoginFail,
+				Reason:   reason,
+			})
 			pureJsonMsg(c, http.StatusOK, false, I18nWeb(c, "pages.login.toasts.wrongUsernameOrPassword"))
 			return
 		}
 		if !admin.Enable {
 			pureJsonMsg(c, http.StatusOK, false, "حساب نماینده غیرفعال است")
+			return
+		}
+		if admin.ExpiryTime > 0 && time.Now().UnixMilli() > admin.ExpiryTime {
+			pureJsonMsg(c, http.StatusOK, false, "اعتبار حساب نماینده به پایان رسیده است")
 			return
 		}
 		targetWebPath := c.GetString("reseller_web_path")

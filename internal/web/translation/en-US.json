@@ -2308,7 +2308,13 @@
       "wechatReportTime": "Report schedule",
       "wechatReportTimeDesc": "Use a cron expression or a preset such as @daily.",
       "wechatEvents": "Event alerts",
-      "wechatEventsDesc": "Choose which panel events send WeChat notifications and set the alert thresholds."
+      "wechatEventsDesc": "Choose which panel events send WeChat notifications and set the alert thresholds.",
+      "ipLimitPolicy": "IP Limit Policy",
+      "ipLimitPolicyDesc": "Policy when a client exceeds the IP limit: 'Kick Oldest' (bans the oldest connected devices, letting the newest device connect) or 'Block Newest' (blocks/bans any new device trying to connect, keeping the existing active connections online).",
+      "ipLimitPolicyOptions": {
+        "blockNewest": "Block Newest (Ban IP)",
+        "kickOldest": "Kick Oldest"
+      }
     },
     "xray": {
       "openvpnImport": {

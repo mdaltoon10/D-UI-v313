@@ -2178,7 +2178,13 @@
       "wechatReportTime": "Расписание отчётов",
       "wechatReportTimeDesc": "Используйте выражение cron или шаблон, например @daily.",
       "wechatEvents": "Оповещения о событиях",
-      "wechatEventsDesc": "Выберите события для уведомлений и пороговые значения."
+      "wechatEventsDesc": "Выберите события для уведомлений и пороговые значения.",
+      "ipLimitPolicy": "IP Limit Policy",
+      "ipLimitPolicyDesc": "Policy when a client exceeds the IP limit: 'Kick Oldest' (bans the oldest connected devices, letting the newest device connect) or 'Block Newest' (blocks/bans any new device trying to connect, keeping the existing active connections online).",
+      "ipLimitPolicyOptions": {
+        "blockNewest": "Block Newest (Ban IP)",
+        "kickOldest": "Kick Oldest"
+      }
     },
     "xray": {
       "openvpnImport": {

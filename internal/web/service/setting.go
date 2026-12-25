@@ -87,6 +87,7 @@ var defaultValueMap = map[string]string{
 	"realityScanCandidates":       DefaultRealityScanCandidatesCSV,
 	"realityWatch":                "{}",
 	"ipLimitAllowlist":            "",
+	"ipLimitPolicy":               "block_newest",
 	"pageSize":                    "25",
 	"expireDiff":                  "0",
 	"trafficDiff":                 "0",
@@ -901,6 +902,17 @@ func (s *SettingService) GetSessionMaxAge() (int, error) {
 // which the IP limit neither counts nor bans.
 func (s *SettingService) GetIpLimitAllowlist() (string, error) {
 	return s.getString("ipLimitAllowlist")
+}
+
+// GetIpLimitPolicy returns the configured IP limit enforcement policy:
+// "block_newest" (default: keep oldest connections, ban newest) or
+// "kick_oldest" (keep newest connections, ban oldest).
+func (s *SettingService) GetIpLimitPolicy() string {
+	val, err := s.getString("ipLimitPolicy")
+	if err != nil || val == "" || val == "block_newest_kick_only" || val == "kick_oldest_kick_only" {
+		return "block_newest"
+	}
+	return val
 }
 
 func (s *SettingService) GetTrustedProxyCIDRs() (string, error) {

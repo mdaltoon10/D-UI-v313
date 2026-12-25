@@ -242,12 +242,20 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	engine.Use(controller.CaptureInboundPeerExportWriter(basePath))
 	// The bundles are served below from a gzip copy made once per file: compressing them
 	// per request lets every stalled download pin its own compressor until WriteTimeout.
-	engine.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{assetsBasePath})))
+	// Skip gzip on internal reseller re-routes to avoid double-compressing responses.
+	gzipHandler := gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{assetsBasePath, basePath + "panel/assets/"}))
+	engine.Use(func(c *gin.Context) {
+		if c.GetHeader("X-Reseller-Redirected") == "true" {
+			c.Next()
+			return
+		}
+		gzipHandler(c)
+	})
 
 	store := cookie.NewStore(secret)
 	// Configure default session cookie options, including expiration (MaxAge)
 	sessionOptions := sessions.Options{
-		Path:     basePath,
+		Path:     "/",
 		HttpOnly: true,
 		Secure:   directHTTPS,
 		SameSite: http.SameSiteLaxMode,
@@ -258,6 +266,15 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 	store.Options(sessionOptions)
 	session.SetMasterBasePath(basePath)
 	engine.Use(sessions.Sessions("d-ui", store))
+	engine.Use(func(c *gin.Context) {
+		sess := sessions.Default(c)
+		opts := sessionOptions
+		isHTTPS := c.Request.TLS != nil || strings.EqualFold(c.Request.Header.Get("X-Forwarded-Proto"), "https")
+		opts.Secure = isHTTPS
+		opts.Path = "/"
+		sess.Options(opts)
+		c.Next()
+	})
 	engine.Use(middleware.ResellerPathMiddleware(basePath))
 	engine.Use(func(c *gin.Context) {
 		if res := c.GetHeader("X-Reseller-Base-Path"); res != "" {
@@ -297,6 +314,7 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 		assetsFS = os.DirFS("internal/web/dist/assets")
 	}
 	engine.Group(basePath+"assets", middleware.GzipStatic(assetsFS)).StaticFS("/", http.FS(assetsFS))
+	engine.Group(basePath+"panel/assets", middleware.GzipStatic(assetsFS)).StaticFS("/", http.FS(assetsFS))
 
 	// Hand the embedded `dist/` filesystem to the controller package
 	// before any HTML-serving controller is constructed. Phase 8
@@ -338,8 +356,10 @@ func (s *Server) initRouter() (*gin.Engine, error) {
 			reqPath := c.Request.URL.Path
 			if strings.HasPrefix(reqPath, "/"+prefix+"/") || reqPath == "/"+prefix {
 				newPath := strings.TrimPrefix(reqPath, "/"+prefix)
-				if newPath == "" {
-					newPath = "/"
+				if newPath == "" || newPath == "/" {
+					newPath = basePath
+				} else {
+					newPath = strings.TrimRight(basePath, "/") + "/" + strings.TrimLeft(newPath, "/")
 				}
 				c.Request.URL.Path = newPath
 			}

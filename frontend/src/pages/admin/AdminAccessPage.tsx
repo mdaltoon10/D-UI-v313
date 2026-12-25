@@ -45,7 +45,7 @@ import {
   DisconnectOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { HttpUtil, SizeFormatter, IntlUtil } from '@/utils';
+import { HttpUtil, SizeFormatter, IntlUtil, ClipboardManager } from '@/utils';
 import { useTheme } from '@/hooks/useTheme';
 import { useDatepicker } from '@/hooks/useDatepicker';
 import type { InboundOption } from '@/hooks/useClients';
@@ -290,13 +290,21 @@ export default function AdminAccessPage() {
     return null;
   };
 
-  const handleCopyLink = (webPath: string) => {
+  const buildPortalLink = (webPath: string) => {
     const host = window.location.origin;
     const basePath = window.X_UI_BASE_PATH || '/';
-    const cleanBase = basePath.endsWith('/') ? basePath : basePath + '/';
-    const link = `${host}${cleanBase}portal/${webPath}`;
-    navigator.clipboard.writeText(link);
-    messageApi.success(dict.toastCopied);
+    const cleanBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
+    return `${host}${cleanBase}portal/${webPath}`;
+  };
+
+  const handleCopyLink = async (webPath: string) => {
+    const link = buildPortalLink(webPath);
+    const ok = await ClipboardManager.copyText(link);
+    if (ok) {
+      messageApi.success(dict.toastCopied);
+    } else {
+      messageApi.error(isFa ? 'کپی لینک ناموفق بود' : 'Failed to copy link');
+    }
   };
 
   const handleShowInfo = (admin: ResellerAdmin) => {
@@ -1013,7 +1021,7 @@ export default function AdminAccessPage() {
               <Descriptions.Item label={dict.detailsLink}>
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   <span style={{ fontSize: '11px', fontFamily: 'monospace', opacity: 0.8, overflowWrap: 'anywhere' }}>
-                    {`${window.location.origin}${window.X_UI_BASE_PATH || '/'}portal/${infoAdmin.webPath}`}
+                    {buildPortalLink(infoAdmin.webPath)}
                   </span>
                   <Button
                     size="small"

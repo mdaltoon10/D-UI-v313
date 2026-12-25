@@ -44,6 +44,7 @@ type AllSetting struct {
 	TrustedProxyCIDRs       string `json:"trustedProxyCIDRs" form:"trustedProxyCIDRs"`
 	RealityScanCandidates   string `json:"realityScanCandidates" form:"realityScanCandidates"`
 	IpLimitAllowlist        string `json:"ipLimitAllowlist" form:"ipLimitAllowlist"`
+	IpLimitPolicy           string `json:"ipLimitPolicy" form:"ipLimitPolicy"`
 	PanelOutbound           string `json:"panelOutbound" form:"panelOutbound"`
 	NetworkTrafficMode      string `json:"networkTrafficMode" form:"networkTrafficMode" validate:"omitempty,oneof=legacy auto manual" example:"legacy"`
 	NetworkTrafficInterface string `json:"networkTrafficInterface" form:"networkTrafficInterface" example:"eth0"`

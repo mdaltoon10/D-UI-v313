@@ -578,6 +578,18 @@ function tunnelEndpoints(
   return [{ address: addr, port: inbound.port, remark: '' }];
 }
 
+export function formatInboundRemarkWithMultiplier(remark: string, trafficMultiplier?: number): string {
+  const mult =
+    typeof trafficMultiplier === 'number' &&
+    Number.isFinite(trafficMultiplier) &&
+    trafficMultiplier > 0
+      ? trafficMultiplier
+      : 1;
+  if (mult === 1) return remark;
+  const suffix = `(${mult}x)`;
+  return remark ? `${remark} ${suffix}` : suffix;
+}
+
 function tunnelPeerRemark(
   remark: string,
   endpointRemark: string,
@@ -605,7 +617,7 @@ function wireguardFanout(
         settings,
         address: e.address,
         port: e.port,
-        remark: tunnelPeerRemark(remark, e.remark, peerOffset + i, p),
+        remark: formatInboundRemarkWithMultiplier(tunnelPeerRemark(remark, e.remark, peerOffset + i, p), inbound.trafficMultiplier),
         peerIndex: i,
         finalmask: inbound.streamSettings?.finalmask,
         serverPublicKey,

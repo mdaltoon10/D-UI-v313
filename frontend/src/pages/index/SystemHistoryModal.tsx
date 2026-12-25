@@ -71,7 +71,7 @@ const METRICS: MetricDef[] = [
     icon: <DatabaseOutlined aria-hidden />,
     valueMax: 100,
     unit: '%',
-    stroke: '#7c4dff',
+    stroke: '#00b4d8',
     key2: 'swap',
     stroke2: '#ffa940',
     name1: 'pages.index.memory',
@@ -85,7 +85,7 @@ const METRICS: MetricDef[] = [
     icon: <GlobalOutlined aria-hidden />,
     valueMax: null,
     unit: 'B/s',
-    stroke: '#1890ff',
+    stroke: '#00b4d8',
     key2: 'netDown',
     stroke2: '#13c2c2',
     name1: 'Up',
@@ -99,7 +99,7 @@ const METRICS: MetricDef[] = [
     icon: <DeploymentUnitOutlined aria-hidden />,
     valueMax: null,
     unit: 'pkt/s',
-    stroke: '#2f54eb',
+    stroke: '#0096c7',
     key2: 'pktDown',
     stroke2: '#36cfc9',
     name1: 'Up',
@@ -113,7 +113,7 @@ const METRICS: MetricDef[] = [
     icon: <ApiOutlined aria-hidden />,
     valueMax: null,
     unit: '',
-    stroke: '#597ef7',
+    stroke: '#38bdf8',
     key2: 'udpCount',
     stroke2: '#73d13d',
     name1: 'TCP',
@@ -187,7 +187,7 @@ export default function SystemHistoryModal({ open, status, onClose }: SystemHist
   const activeMetric = useMemo(() => METRICS.find((m) => m.key === activeKey), [activeKey]);
   const speedUnit = useSpeedUnit();
   const trName = (n?: string) => (n && n.startsWith('pages.') ? t(n) : n);
-  const strokeColor = activeMetric?.stroke || status?.cpu?.color || '#008771';
+  const strokeColor = activeMetric?.stroke || status?.cpu?.color || '#00b4d8';
   const yFormatter = useMemo(
     () => historyValueFormatter(activeMetric?.unit ?? '', activeKey, speedUnit),
     [activeMetric, activeKey, speedUnit],

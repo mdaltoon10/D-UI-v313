@@ -35,9 +35,13 @@ export function formatTunnelConfigMeta(
   fileName: string;
   qrRemark: string;
 } {
+  const baseInboundName =
+    formatInboundLabel(inbound.tag, inbound.remark) ||
+    (inbound.id != null ? `inbound-${inbound.id}` : '');
   const inboundName =
     formatInboundLabel(inbound.tag, inbound.remark, inbound.trafficMultiplier) ||
     (inbound.id != null ? `inbound-${inbound.id}` : '');
+  const baseName = [baseInboundName, endpoint].filter(Boolean).join(' - ');
   const name = [inboundName, endpoint].filter(Boolean).join(' - ');
   const label = totalCount > 1 ? name : undefined;
   const suffix = [
@@ -49,7 +53,7 @@ export function formatTunnelConfigMeta(
   const safeSuffix = suffix ? `-${suffix.replace(/[^\w.-]+/g, '_')}` : '';
   const emailPrefix = email || 'client';
   const fileName = `${emailPrefix}${totalCount > 1 ? safeSuffix : ''}.conf`;
-  const baseQrRemark = totalCount > 1 && name ? [name, email].filter(Boolean).join(' - ') : email || '';
+  const baseQrRemark = totalCount > 1 && baseName ? [baseName, email].filter(Boolean).join(' - ') : email || '';
   const badge = formatMultiplierBadge(inbound.trafficMultiplier);
   const qrRemark = badge ? (baseQrRemark ? `${baseQrRemark} ${badge}` : badge) : baseQrRemark;
 

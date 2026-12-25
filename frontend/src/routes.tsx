@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { Spin } from 'antd';
 
@@ -26,14 +26,20 @@ function withSuspense(node: React.ReactNode) {
   );
 }
 
+const AdminPortalRedirect = lazy(() => import('@/pages/admin/AdminPortalRedirect'));
+
 export const routes: RouteObject[] = [
   {
     path: '/',
     element: <PanelLayout />,
-    children: PANEL_ROUTES.map((route) => {
-      const element = withSuspense(<route.component />);
-      return route.path === '/' ? { index: true, element } : { path: route.path.slice(1), element };
-    }),
+    children: [
+      ...PANEL_ROUTES.map((route) => {
+        const element = withSuspense(<route.component />);
+        return route.path === '/' ? { index: true, element } : { path: route.path.slice(1), element };
+      }),
+      { path: 'portal/:webPath', element: withSuspense(<AdminPortalRedirect />) },
+      { path: 'panel/portal/:webPath', element: withSuspense(<AdminPortalRedirect />) },
+    ],
   },
 ];
 

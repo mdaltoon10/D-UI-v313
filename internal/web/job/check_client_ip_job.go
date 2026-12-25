@@ -531,10 +531,18 @@ func mergeClientIps(old, new []model.ClientIpEntry, staleCutoff int64, newAlways
 }
 
 // selectIpsToBan splits the live IPs (sorted oldest-first by partitionLiveIps)
-// into the newest `limit` entries to keep and the older remainder to ban.
-func selectIpsToBan(live []model.ClientIpEntry, limit int) (kept, banned []model.ClientIpEntry) {
+// based on the configured policy. "kick_oldest" keeps the newest ones and bans
+// the older ones; "block_newest" keeps the oldest ones and bans the newest ones.
+func selectIpsToBan(live []model.ClientIpEntry, limit int, policy ...string) (kept, banned []model.ClientIpEntry) {
 	if limit <= 0 || len(live) <= limit {
 		return live, nil
+	}
+	p := "kick_oldest"
+	if len(policy) > 0 && policy[0] != "" {
+		p = policy[0]
+	}
+	if p == "block_newest" || p == "block_newest_kick_only" {
+		return live[:limit], live[limit:]
 	}
 	cutoff := len(live) - limit
 	return live[cutoff:], live[:cutoff]
@@ -622,7 +630,8 @@ func (j *CheckClientIpJob) updateInboundClientIps(tx *gorm.DB, inboundClientIps 
 			liveIps, historicalIps := partitionLiveIps(ipMap, observedThisScan)
 			// historical db-only ips are excluded from this count on purpose.
 			limitedIps, allowedIps := j.allowlist.split(liveIps)
-			kept, banned := selectIpsToBan(limitedIps, limitIp)
+			policy := (&service.SettingService{}).GetIpLimitPolicy()
+			kept, banned := selectIpsToBan(limitedIps, limitIp, policy)
 			// Allowlisted addresses stay connected and out of the count: charging them
 			// against the limit would still cut the shared network the entry protects.
 			kept = append(kept, allowedIps...)

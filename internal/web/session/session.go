@@ -76,6 +76,30 @@ func GetLoginReseller(c *gin.Context) string {
 	return ""
 }
 
+func GetResellerSessionID(c *gin.Context) string {
+	s := sessions.Default(c)
+	obj := s.Get(getContextKey(c, loginResellerKey))
+	if obj == nil {
+		obj = s.Get(loginResellerKey)
+	}
+	if obj == nil {
+		return ""
+	}
+	switch v := obj.(type) {
+	case string:
+		return v
+	case int:
+		return strconv.Itoa(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	}
+	return ""
+}
+
+func HasResellerSession(c *gin.Context) bool {
+	return GetResellerSessionID(c) != ""
+}
+
 func IsResellerLogin(c *gin.Context) bool {
 	return GetLoginReseller(c) != ""
 }
@@ -145,6 +169,33 @@ func SetAPIAuthUser(c *gin.Context, user *model.User) {
 		return
 	}
 	c.Set(apiAuthUserKey, user)
+}
+
+// GetMasterUser returns the authenticated master admin from the session cookie
+// regardless of whether the request targets a reseller path.
+func GetMasterUser(c *gin.Context) *model.User {
+	if v, ok := c.Get(apiAuthUserKey); ok {
+		if u, ok2 := v.(*model.User); ok2 {
+			return u
+		}
+	}
+	s := sessions.Default(c)
+	obj := s.Get(getContextKey(c, loginUserKey))
+	if obj == nil {
+		return nil
+	}
+	userID, ok := sessionUserID(obj)
+	if !ok {
+		return nil
+	}
+	user, err := getUserByID(userID)
+	if err != nil {
+		return nil
+	}
+	if !sessionEpochMatches(s.Get(getContextKey(c, loginEpochKey)), user.LoginEpoch) {
+		return nil
+	}
+	return user
 }
 
 func GetLoginUser(c *gin.Context) *model.User {
@@ -219,8 +270,11 @@ func sessionEpochMatches(cookieVal any, userEpoch int64) bool {
 }
 
 func IsLogin(c *gin.Context) bool {
-	if c.GetBool("is_reseller") || IsResellerLogin(c) {
-		return IsResellerLogin(c)
+	if HasResellerSession(c) {
+		return true
+	}
+	if c.GetBool("is_reseller") {
+		return IsResellerLogin(c) || GetMasterUser(c) != nil
 	}
 	return GetLoginUser(c) != nil
 }

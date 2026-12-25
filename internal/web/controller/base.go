@@ -34,8 +34,8 @@ func (a *BaseController) checkLogin(c *gin.Context) {
 }
 
 func (a *BaseController) checkResellerContext(c *gin.Context) {
-	if session.IsResellerLogin(c) {
-		resellerId := session.GetLoginReseller(c)
+	if session.HasResellerSession(c) {
+		resellerId := session.GetResellerSessionID(c)
 		db := database.GetDB()
 		if db != nil {
 			var admin model.ResellerAdmin
@@ -58,8 +58,8 @@ func (a *BaseController) checkResellerContext(c *gin.Context) {
 					} else {
 						reqPath := c.Request.URL.Path
 						suffix := ""
-						if strings.HasPrefix(reqPath, "/panel") {
-							suffix = strings.TrimPrefix(reqPath, "/panel")
+						if idx := strings.Index(reqPath, "/panel"); idx != -1 {
+							suffix = reqPath[idx+len("/panel"):]
 						}
 						c.Redirect(http.StatusTemporaryRedirect, correctBasePath+"panel"+suffix)
 					}
@@ -68,7 +68,7 @@ func (a *BaseController) checkResellerContext(c *gin.Context) {
 				}
 			}
 		}
-	} else if session.GetLoginUser(c) != nil {
+	} else if session.GetMasterUser(c) != nil {
 		currentBasePath := c.GetString("base_path")
 		settingService := service.SettingService{}
 		mainBasePath, err := settingService.GetBasePath()

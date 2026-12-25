@@ -138,6 +138,15 @@ func TestSelectIpsToBan(t *testing.T) {
 		t.Fatalf("under-limit set must not ban, kept=%v banned=%v", kept, banned)
 	}
 
+	// block_newest policy: oldest connections keep the slots, newest are banned
+	kept, banned = selectIpsToBan(live, 1, "block_newest")
+	if got := collectIps(kept); !reflect.DeepEqual(got, []string{"A"}) {
+		t.Fatalf("block_newest must keep oldest ip, got %v", got)
+	}
+	if got := collectIps(banned); !reflect.DeepEqual(got, []string{"B", "C"}) {
+		t.Fatalf("block_newest must ban newest ips, got %v", got)
+	}
+
 	// defensive: non-positive limit never reaches enforcement, but must not panic
 	if _, banned := selectIpsToBan(live, 0); banned != nil {
 		t.Fatalf("zero limit must not ban, got %v", banned)

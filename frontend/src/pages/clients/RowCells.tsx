@@ -155,7 +155,7 @@ export const ClientInboundChips = memo(function ClientInboundChips({
 
   const label = (id: number) => {
     const ib = inboundsById[id];
-    return formatInboundLabel(ib?.tag, ib?.remark);
+    return formatInboundLabel(ib?.tag, ib?.remark, ib?.trafficMultiplier);
   };
   const chip = (id: number, inPopover = false) => {
     const proto = (inboundsById[id]?.protocol || '').toLowerCase();

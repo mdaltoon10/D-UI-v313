@@ -253,8 +253,25 @@ export async function httpRequest(
   if (res.status === 401) {
     if (!sessionExpired) {
       sessionExpired = true;
-      // The panel serves the login page at this URL, so the login returns here.
-      window.location.reload();
+      const isReseller = !!window.X_UI_IS_RESELLER || !!localStorage.getItem('daltoon_current_admin');
+      const resellerWebPath = window.X_UI_RESELLER_WEB_PATH;
+      if (isReseller && resellerWebPath) {
+        const rawBase = window.X_UI_BASE_PATH || '/';
+        const cleanBase = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+        const cleanBaseLower = cleanBase.toLowerCase();
+        const webPathLower = String(resellerWebPath).toLowerCase();
+        const rootBase = cleanBaseLower.includes(`/${webPathLower}/`)
+          ? `${cleanBase.substring(0, cleanBaseLower.indexOf(`/${webPathLower}/`))}/`
+          : cleanBase;
+        localStorage.removeItem('daltoon_current_admin');
+        sessionStorage.removeItem('daltoon_is_reseller');
+        sessionStorage.removeItem('daltoon_reseller_webpath');
+        localStorage.removeItem('daltoon_reseller_webpath');
+        window.location.replace(`${rootBase}portal/${resellerWebPath}`);
+      } else {
+        // The panel serves the login page at this URL, so the login returns here.
+        window.location.reload();
+      }
     }
     return new Promise<HttpResponse>(() => {});
   }

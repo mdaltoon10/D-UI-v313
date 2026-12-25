@@ -350,6 +350,22 @@ export default function GeneralTab({ allSetting, updateSetting }: GeneralTabProp
 
               <SettingListItem
                 paddings="small"
+                title={t('pages.settings.ipLimitPolicy')}
+                description={t('pages.settings.ipLimitPolicyDesc')}
+              >
+                <Select
+                  value={allSetting.ipLimitPolicy || 'block_newest'}
+                  onChange={(v) => updateSetting({ ipLimitPolicy: v })}
+                  style={{ width: '100%' }}
+                  options={[
+                    { label: t('pages.settings.ipLimitPolicyOptions.blockNewest') || 'Block Newest (Ban IP)', value: 'block_newest' },
+                    { label: t('pages.settings.ipLimitPolicyOptions.kickOldest') || 'Kick Oldest', value: 'kick_oldest' },
+                  ]}
+                />
+              </SettingListItem>
+
+              <SettingListItem
+                paddings="small"
                 title={t('pages.settings.ipLimitAllowlist')}
                 description={t('pages.settings.ipLimitAllowlistDesc')}
               >

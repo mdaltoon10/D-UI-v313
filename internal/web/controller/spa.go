@@ -127,7 +127,7 @@ func (a *XUIController) HandleNoRoutePanelSPA(c *gin.Context) bool {
 				c.Set("is_reseller", true)
 			}
 		}
-	} else if basePath != "/" && session.GetLoginUser(c) != nil {
+	} else if basePath != "/" && session.GetMasterUser(c) != nil {
 		if db := database.GetDB(); db != nil {
 			var admin model.ResellerAdmin
 			parts := strings.Split(strings.Trim(basePath, "/"), "/")
@@ -200,7 +200,19 @@ func isPanelSPAFallbackRequest(c *gin.Context) bool {
 	panelPath := strings.TrimRight(basePath, "/") + "/panel"
 
 	reqPath := c.Request.URL.Path
-	if reqPath != panelPath && !strings.HasPrefix(reqPath, panelPath+"/") {
+	matchedPanel := reqPath == panelPath || strings.HasPrefix(reqPath, panelPath+"/")
+	if !matchedPanel && c.GetHeader("X-Reseller-Redirected") == "true" {
+		mainBP, _ := (&service.SettingService{}).GetBasePath()
+		if mainBP == "" {
+			mainBP = "/"
+		}
+		mainPanelPath := strings.TrimRight(mainBP, "/") + "/panel"
+		if reqPath == mainPanelPath || strings.HasPrefix(reqPath, mainPanelPath+"/") {
+			panelPath = mainPanelPath
+			matchedPanel = true
+		}
+	}
+	if !matchedPanel {
 		return false
 	}
 

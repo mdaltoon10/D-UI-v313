@@ -57,7 +57,7 @@ const METRICS: MetricDef[] = [
     title: 'pages.index.xrayTitleHeap',
     icon: <DatabaseOutlined aria-hidden />,
     unit: 'B',
-    stroke: '#7c4dff',
+    stroke: '#00b4d8',
   },
   {
     key: 'xrSys',
@@ -66,7 +66,7 @@ const METRICS: MetricDef[] = [
     title: 'pages.index.xrayTitleSys',
     icon: <CloudServerOutlined aria-hidden />,
     unit: 'B',
-    stroke: '#1890ff',
+    stroke: '#06b6d4',
   },
   {
     key: 'xrHeapObjects',
@@ -213,7 +213,7 @@ export default function XrayMetricsModal({ open, onClose }: XrayMetricsModalProp
 
   const activeMetric = useMemo(() => METRICS.find((m) => m.key === activeKey), [activeKey]);
   const isObservatory = activeKey === OBS_KEY;
-  const strokeColor = activeMetric?.stroke || '#008771';
+  const strokeColor = activeMetric?.stroke || '#00b4d8';
   const yFormatter = useMemo(
     () => unitFormatter(activeMetric?.unit ?? '', i18n.language),
     [activeMetric, i18n.language],
