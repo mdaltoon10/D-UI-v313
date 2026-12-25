@@ -16,6 +16,7 @@ import (
 	"github.com/mdaltoon10/D-UI/v3/internal/web/entity"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/runtime"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/service"
+	"github.com/mdaltoon10/D-UI/v3/internal/web/session"
 	"github.com/mdaltoon10/D-UI/v3/internal/web/websocket"
 
 	"github.com/gin-gonic/gin"
