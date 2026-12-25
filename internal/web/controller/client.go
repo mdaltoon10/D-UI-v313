@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -148,11 +149,31 @@ func (a *ClientController) filterResellerInbounds(c *gin.Context, inboundIds []i
 		return nil, err
 	}
 	allowed := parseResellerInboundIDs(admin.Inbounds)
+	if len(allowed) == 0 {
+		return []int{}, nil
+	}
+	allowedList := make([]int, 0, len(allowed))
+	for id := range allowed {
+		allowedList = append(allowedList, id)
+	}
+	var existingIds []int
+	if err := database.GetDB().Model(&model.Inbound{}).Where("id IN ?", allowedList).Pluck("id", &existingIds).Error; err == nil {
+		existingMap := make(map[int]bool, len(existingIds))
+		for _, id := range existingIds {
+			existingMap[id] = true
+		}
+		for id := range allowed {
+			if !existingMap[id] {
+				delete(allowed, id)
+			}
+		}
+	}
 	if len(inboundIds) == 0 {
 		out := make([]int, 0, len(allowed))
 		for id := range allowed {
 			out = append(out, id)
 		}
+		slices.Sort(out)
 		return out, nil
 	}
 	out := make([]int, 0, len(inboundIds))
@@ -430,7 +451,7 @@ func (a *ClientController) create(c *gin.Context) {
 			}
 		}
 		payload.Client.CreatedBy = resellerUsername
-		filteredIds, fErr := a.filterResellerInbounds(c, payload.InboundIds)
+		filteredIds, fErr := a.filterResellerInbounds(c, nil)
 		if fErr != nil || len(filteredIds) == 0 {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
 			return
@@ -1127,7 +1148,7 @@ func (a *ClientController) bulkCreate(c *gin.Context) {
 		}
 		for i := range payloads {
 			payloads[i].Client.CreatedBy = resellerUsername
-			filteredIds, fErr := a.filterResellerInbounds(c, payloads[i].InboundIds)
+			filteredIds, fErr := a.filterResellerInbounds(c, nil)
 			if fErr != nil || len(filteredIds) == 0 {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
 				return
@@ -1241,7 +1262,7 @@ func (a *ClientController) importClients(c *gin.Context) {
 		resellerUsername := session.GetLoginResellerUsername(c)
 		for i := range items {
 			items[i].Client.CreatedBy = resellerUsername
-			filteredIds, fErr := a.filterResellerInbounds(c, items[i].InboundIds)
+			filteredIds, fErr := a.filterResellerInbounds(c, nil)
 			if fErr != nil || len(filteredIds) == 0 {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "msg": "No permitted inbounds selected"})
 				return

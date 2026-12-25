@@ -292,7 +292,7 @@ func (a *AdminController) update(c *gin.Context) {
 	}
 
 	// Synchronize inbounds on existing clients if inbounds changed
-	if form.Inbounds != nil && len(oldInboundIds) > 0 {
+	if form.Inbounds != nil {
 		oldMap := make(map[int]bool)
 		for _, id := range oldInboundIds {
 			oldMap[id] = true
@@ -307,7 +307,13 @@ func (a *AdminController) update(c *gin.Context) {
 				toDetach = append(toDetach, id)
 			}
 		}
-		if len(toDetach) > 0 {
+		var toAttach []int
+		for _, id := range form.Inbounds {
+			if !oldMap[id] {
+				toAttach = append(toAttach, id)
+			}
+		}
+		if len(toDetach) > 0 || len(toAttach) > 0 {
 			var clients []model.ClientRecord
 			database.GetDB().Model(&model.ClientRecord{}).Where("LOWER(created_by) = LOWER(?)", username).Find(&clients)
 			emails := make([]string, 0, len(clients))
@@ -317,9 +323,17 @@ func (a *AdminController) update(c *gin.Context) {
 				}
 			}
 			if len(emails) > 0 {
-				_, needRestart, _ := a.clientService.BulkDetach(&a.inboundService, emails, toDetach)
-				if needRestart {
-					a.xrayService.SetToNeedRestart()
+				if len(toDetach) > 0 {
+					_, needRestart, _ := a.clientService.BulkDetach(&a.inboundService, emails, toDetach)
+					if needRestart {
+						a.xrayService.SetToNeedRestart()
+					}
+				}
+				if len(toAttach) > 0 {
+					_, needRestart, _ := a.clientService.BulkAttach(&a.inboundService, emails, toAttach)
+					if needRestart {
+						a.xrayService.SetToNeedRestart()
+					}
 				}
 			}
 		}

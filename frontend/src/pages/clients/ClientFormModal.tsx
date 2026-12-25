@@ -295,6 +295,20 @@ export default function ClientFormModal({
   const uid = useId();
   const [messageApi, messageContextHolder] = message.useMessage();
   const isEdit = mode === 'edit';
+  const isReseller = useMemo(
+    () =>
+      typeof window !== 'undefined' && typeof window.X_UI_BASE_PATH !== 'undefined'
+        ? Boolean(window.X_UI_IS_RESELLER)
+        : Boolean(localStorage.getItem('daltoon_current_admin')),
+    [],
+  );
+  const resellerAssignedInboundIds = useMemo(() => {
+    if (!isReseller) return [] as number[];
+    const multi = (inbounds || [])
+      .filter((ib) => MULTI_CLIENT_PROTOCOLS.has(ib.protocol || ''))
+      .map((ib) => ib.id);
+    return multi.length > 0 ? multi : (inbounds || []).map((ib) => ib.id);
+  }, [isReseller, inbounds]);
   const minWireguardDeviceLimit = Math.max(1, (client?.wireguardDevices?.length ?? 0) + 1);
 
   const methods = useForm<Values>({ defaultValues: EMPTY });
@@ -445,6 +459,9 @@ export default function ClientFormModal({
         auth: RandomUtil.randomLowerAndNum(16),
         wgPrivateKey: wgKeypair.privateKey,
         wgPublicKey: wgKeypair.publicKey,
+        ...(isReseller && (!policies.inboundIds || policies.inboundIds.length === 0)
+          ? { inboundIds: resellerAssignedInboundIds }
+          : {}),
         ...policies,
       });
     }
@@ -585,18 +602,20 @@ export default function ClientFormModal({
     }
   }, [showMtproto, secret, mtprotoDomain, methods]);
 
+  useEffect(() => {
+    if (!open || isEdit || !isReseller) return;
+    if ((inboundIds || []).length > 0 || resellerAssignedInboundIds.length === 0) return;
+    methods.setValue('inboundIds', resellerAssignedInboundIds);
+  }, [open, isEdit, isReseller, inboundIds, resellerAssignedInboundIds, methods]);
+
   const effectiveInboundIds = useMemo(() => {
-    const isReseller =
-      typeof window !== 'undefined' && typeof window.X_UI_BASE_PATH !== 'undefined'
-        ? Boolean(window.X_UI_IS_RESELLER)
-        : Boolean(localStorage.getItem('daltoon_current_admin'));
     if (isReseller) {
       // /panel/api/inbounds/options is already filtered server-side by the reseller's assigned inbounds.
       return (inbounds || []).map((ib) => ib.id);
     }
     if (adminInbounds && adminInbounds.length > 0) return adminInbounds;
     return null;
-  }, [adminInbounds, inbounds]);
+  }, [isReseller, adminInbounds, inbounds]);
 
   const inboundOptions = useMemo(
     () =>
@@ -805,7 +824,11 @@ export default function ClientFormModal({
       }
       methods.clearErrors('wgKeepAlive');
     }
-    const schema = isEdit ? ClientFormSchema : ClientCreateFormSchema;
+    const finalInboundIds =
+      isReseller && (!isEdit || !values.inboundIds || values.inboundIds.length === 0)
+        ? resellerAssignedInboundIds
+        : values.inboundIds;
+    const schema = isEdit || isReseller ? ClientFormSchema : ClientCreateFormSchema;
     const validated = schema.safeParse({
       email: values.email,
       subId: values.subId,
@@ -831,7 +854,7 @@ export default function ClientFormModal({
       group: values.group,
       comment: values.comment,
       enable: values.enable,
-      inboundIds: values.inboundIds,
+      inboundIds: finalInboundIds,
     });
     if (!validated.success) {
       const issue = validated.error.issues[0];
@@ -898,7 +921,7 @@ export default function ClientFormModal({
         // is what Update/Create key their per-inbound override off of).
         const awgAllowedIPs = parseAllowedIPsList(values.awgAllowedIPs);
         clientPayload.allowedIPsByInbound = resolveTunnelAllowedIPsByInbound(
-          values.inboundIds || [],
+          finalInboundIds || [],
           wireguardIds,
           amneziawgIds,
           wgAllowedIPs,
@@ -944,9 +967,9 @@ export default function ClientFormModal({
       let msg;
       if (isEdit && client) {
         const original = new Set(attachedIds || []);
-        const next = new Set(values.inboundIds || []);
-        const toAttach = [...next].filter((id) => !original.has(id));
-        const toDetach = [...original].filter((id) => !next.has(id));
+        const next = new Set(finalInboundIds || []);
+        const toAttach = isReseller ? [] : [...next].filter((id) => !original.has(id));
+        const toDetach = isReseller ? [] : [...original].filter((id) => !next.has(id));
         msg = await save(clientPayload, {
           isEdit: true,
           email: client.email,
@@ -956,7 +979,7 @@ export default function ClientFormModal({
         });
       } else {
         msg = await save(
-          { client: clientPayload, inboundIds: values.inboundIds },
+          { client: clientPayload, inboundIds: finalInboundIds },
           { isEdit: false, email: clientPayload.email as string, externalLinks },
         );
       }
@@ -1326,34 +1349,36 @@ export default function ClientFormModal({
                         </Row>
                       )}
 
-                      <Form.Item
-                        label={t('pages.clients.attachedInbounds')}
-                        required={!isEdit}
-                        htmlFor={`${uid}-inbounds`}
-                      >
-                        <SelectAllClearButtons
-                          options={inboundOptions}
-                          value={inboundIds}
-                          onChange={handleInboundChange}
-                        />
-                        <Select
-                          id={`${uid}-inbounds`}
-                          mode="multiple"
-                          tagRender={selectTagRender}
-                          value={inboundIds}
-                          onChange={handleInboundChange}
-                          options={inboundOptions}
-                          placeholder={t('pages.clients.selectInbound')}
-                          placement="topLeft"
-                          listHeight={220}
-                          showSearch={{
-                            filterOption: (input, option) =>
-                              ((option?.label as string) || '')
-                                .toLowerCase()
-                                .includes(input.toLowerCase()),
-                          }}
-                        />
-                      </Form.Item>
+                      {!isReseller && (
+                        <Form.Item
+                          label={t('pages.clients.attachedInbounds')}
+                          required={!isEdit}
+                          htmlFor={`${uid}-inbounds`}
+                        >
+                          <SelectAllClearButtons
+                            options={inboundOptions}
+                            value={inboundIds}
+                            onChange={handleInboundChange}
+                          />
+                          <Select
+                            id={`${uid}-inbounds`}
+                            mode="multiple"
+                            tagRender={selectTagRender}
+                            value={inboundIds}
+                            onChange={handleInboundChange}
+                            options={inboundOptions}
+                            placeholder={t('pages.clients.selectInbound')}
+                            placement="topLeft"
+                            listHeight={220}
+                            showSearch={{
+                              filterOption: (input, option) =>
+                                ((option?.label as string) || '')
+                                  .toLowerCase()
+                                  .includes(input.toLowerCase()),
+                            }}
+                          />
+                        </Form.Item>
+                      )}
 
                       <Form.Item>
                         <Switch

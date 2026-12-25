@@ -97,6 +97,20 @@ export default function ClientBulkAddModal({
   const trafficReset = useWatch({ control: methods.control, name: 'trafficReset' });
   const [delayedStart, setDelayedStart] = useState(false);
   const [saving, setSaving] = useState(false);
+  const isReseller = useMemo(
+    () =>
+      typeof window !== 'undefined' && typeof window.X_UI_BASE_PATH !== 'undefined'
+        ? Boolean(window.X_UI_IS_RESELLER)
+        : Boolean(localStorage.getItem('daltoon_current_admin')),
+    [],
+  );
+  const resellerAssignedInboundIds = useMemo(() => {
+    if (!isReseller) return [] as number[];
+    const multi = (inbounds || [])
+      .filter((ib) => MULTI_CLIENT_PROTOCOLS.has(ib.protocol || ''))
+      .map((ib) => ib.id);
+    return multi.length > 0 ? multi : (inbounds || []).map((ib) => ib.id);
+  }, [isReseller, inbounds]);
   const fail2ban = useFail2banStatusQuery();
   const limitIpDisabled = !fail2ban.usable;
   const limitIpNotice = getLimitIpNotice(fail2ban, t);
@@ -105,10 +119,18 @@ export default function ClientBulkAddModal({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      methods.reset(EMPTY);
+      methods.reset({
+        ...EMPTY,
+        inboundIds: isReseller ? resellerAssignedInboundIds : [],
+      });
       setDelayedStart(false);
     }
   }
+  useEffect(() => {
+    if (!open || !isReseller) return;
+    if ((inboundIds || []).length > 0 || resellerAssignedInboundIds.length === 0) return;
+    methods.setValue('inboundIds', resellerAssignedInboundIds);
+  }, [open, isReseller, inboundIds, resellerAssignedInboundIds, methods]);
 
   const flowCapableIds = useMemo(() => {
     const ids = new Set<number>();
@@ -182,7 +204,14 @@ export default function ClientBulkAddModal({
 
   async function submit() {
     const current = methods.getValues();
-    const validated = ClientBulkAddFormSchema.safeParse(current);
+    const finalInboundIds =
+      isReseller && (!current.inboundIds || current.inboundIds.length === 0)
+        ? resellerAssignedInboundIds
+        : current.inboundIds;
+    const validated = ClientBulkAddFormSchema.safeParse({
+      ...current,
+      inboundIds: isReseller && finalInboundIds.length === 0 ? [0] : finalInboundIds,
+    });
     if (!validated.success) {
       messageApi.error(t(validated.error.issues[0]?.message ?? 'somethingWentWrong'));
       return;
@@ -218,7 +247,7 @@ export default function ClientBulkAddModal({
           comment: current.comment,
           enable: true,
         },
-        inboundIds: current.inboundIds,
+        inboundIds: finalInboundIds,
       }));
       const msg = await bulkCreate(payloads);
       if (!msg?.success) {
@@ -261,30 +290,32 @@ export default function ClientBulkAddModal({
       >
         <FormProvider {...methods}>
           <Form colon={false} labelCol={{ sm: { span: 8 } }} wrapperCol={{ sm: { span: 14 } }}>
-            <Form.Item
-              label={t('pages.clients.attachedInbounds')}
-              required
-              htmlFor={`${uid}-inbounds`}
-            >
-              <SelectAllClearButtons
-                options={inboundOptions}
-                value={inboundIds}
-                onChange={(v) => methods.setValue('inboundIds', v)}
-              />
-              <Select
-                id={`${uid}-inbounds`}
-                mode="multiple"
-                tagRender={selectTagRender}
-                value={inboundIds}
-                onChange={(v) => methods.setValue('inboundIds', v)}
-                options={inboundOptions}
-                placeholder={t('pages.clients.selectInbound')}
-                showSearch={{
-                  filterOption: (input, option) =>
-                    ((option?.label as string) || '').toLowerCase().includes(input.toLowerCase()),
-                }}
-              />
-            </Form.Item>
+            {!isReseller && (
+              <Form.Item
+                label={t('pages.clients.attachedInbounds')}
+                required
+                htmlFor={`${uid}-inbounds`}
+              >
+                <SelectAllClearButtons
+                  options={inboundOptions}
+                  value={inboundIds}
+                  onChange={(v) => methods.setValue('inboundIds', v)}
+                />
+                <Select
+                  id={`${uid}-inbounds`}
+                  mode="multiple"
+                  tagRender={selectTagRender}
+                  value={inboundIds}
+                  onChange={(v) => methods.setValue('inboundIds', v)}
+                  options={inboundOptions}
+                  placeholder={t('pages.clients.selectInbound')}
+                  showSearch={{
+                    filterOption: (input, option) =>
+                      ((option?.label as string) || '').toLowerCase().includes(input.toLowerCase()),
+                  }}
+                />
+              </Form.Item>
+            )}
 
             <FormField name="emailMethod" label={t('pages.clients.method')}>
               <Select

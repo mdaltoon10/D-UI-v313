@@ -1648,19 +1648,23 @@ export default function ClientsPage() {
                               items:
                                 selectedRowKeys.length > 0
                                   ? [
-                                      {
-                                        key: 'attach',
-                                        icon: <UsergroupAddOutlined aria-hidden />,
-                                        label: t('pages.clients.attach'),
-                                        onClick: () => openToolbarDialog(setBulkAttachOpen),
-                                      },
-                                      {
-                                        key: 'detach',
-                                        icon: <UsergroupDeleteOutlined aria-hidden />,
-                                        label: t('pages.clients.detach'),
-                                        danger: true,
-                                        onClick: () => openToolbarDialog(setBulkDetachOpen),
-                                      },
+                                      ...(!isReseller
+                                        ? [
+                                            {
+                                              key: 'attach',
+                                              icon: <UsergroupAddOutlined aria-hidden />,
+                                              label: t('pages.clients.attach'),
+                                              onClick: () => openToolbarDialog(setBulkAttachOpen),
+                                            },
+                                            {
+                                              key: 'detach',
+                                              icon: <UsergroupDeleteOutlined aria-hidden />,
+                                              label: t('pages.clients.detach'),
+                                              danger: true,
+                                              onClick: () => openToolbarDialog(setBulkDetachOpen),
+                                            },
+                                          ]
+                                        : []),
                                       {
                                         key: 'addToGroup',
                                         icon: <TagsOutlined aria-hidden />,

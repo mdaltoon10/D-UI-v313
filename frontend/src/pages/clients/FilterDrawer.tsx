@@ -48,6 +48,13 @@ export default function FilterDrawer({
 }: FilterDrawerProps) {
   const { t } = useTranslation();
   const uid = useId();
+  const isReseller = useMemo(
+    () =>
+      typeof window !== 'undefined' && typeof window.X_UI_BASE_PATH !== 'undefined'
+        ? Boolean(window.X_UI_IS_RESELLER)
+        : Boolean(localStorage.getItem('daltoon_current_admin')),
+    [],
+  );
 
   function patch<K extends keyof ClientFilters>(key: K, value: ClientFilters[K]) {
     onChange({ ...filters, [key]: value });
@@ -128,20 +135,22 @@ export default function FilterDrawer({
           />
         </Form.Item>
 
-        <Form.Item label={t('pages.clients.attachedInbounds')} htmlFor={`${uid}-inbounds`}>
-          <Select
-            id={`${uid}-inbounds`}
-            mode="multiple"
-            tagRender={selectTagRender}
-            value={filters.inboundIds}
-            onChange={(v) => patch('inboundIds', v as number[])}
-            options={inboundOptions}
-            placeholder={t('pages.clients.attachedInbounds')}
-            allowClear
-            showSearch={{ optionFilterProp: 'label' }}
-            listHeight={220}
-          />
-        </Form.Item>
+        {!isReseller && (
+          <Form.Item label={t('pages.clients.attachedInbounds')} htmlFor={`${uid}-inbounds`}>
+            <Select
+              id={`${uid}-inbounds`}
+              mode="multiple"
+              tagRender={selectTagRender}
+              value={filters.inboundIds}
+              onChange={(v) => patch('inboundIds', v as number[])}
+              options={inboundOptions}
+              placeholder={t('pages.clients.attachedInbounds')}
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              listHeight={220}
+            />
+          </Form.Item>
+        )}
 
         {nodes.length > 0 && (
           <Form.Item label={t('pages.clients.filters.nodes')} htmlFor={`${uid}-nodes`}>
